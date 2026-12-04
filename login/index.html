@@ -32,7 +32,10 @@
     const meta = data.user.app_metadata;
 
     if (meta.role === "client") {
-      window.location.href = `/client/portal/?client=${encodeURIComponent(meta.client)}${new URLSearchParams(location.search).get("next") === "calendar" ? "#calendar" : new URLSearchParams(location.search).get("next") === "review" ? `&post=${encodeURIComponent(new URLSearchParams(location.search).get("post") || "")}` : ""}`;
+      const params = new URLSearchParams(location.search);
+      const next = params.get("next");
+      const destination = ["calendar", "analytics"].includes(next) ? `#${next}` : next === "review" ? `&post=${encodeURIComponent(params.get("post") || "")}` : "";
+      window.location.href = `/client/portal/?client=${encodeURIComponent(meta.client)}${destination}`;
     } else {
       errorEl.textContent = "Not a client account.";
     }
