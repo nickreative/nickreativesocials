@@ -48,7 +48,7 @@ export function createReportingPeriods(reports) {
   const audit = ordered.find(row => row.kind === "audit");
   const start = ordered.map(row => row.period_start).sort()[0];
   const end = ordered.at(-1)?.period_end;
-  if (!start || !end) return { periods: [], months: [], findings: [] };
+  if (!start || !end) return { periods: [], months: [] };
 
   const units = [];
   const covered = new Set();
@@ -133,5 +133,5 @@ export function createReportingPeriods(reports) {
     data: { metrics: aggregate([...units, ...unsplit], snapshots), posts },
     note: covered.size < daysBetween(start, end).length ? "Some dates have no reported data." : ""
   };
-  return { periods: [full, ...[...months].reverse()], months, findings: audit?.data.findings || [] };
+  return { periods: [full, ...[...months].reverse()], months };
 }
