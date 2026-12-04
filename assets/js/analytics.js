@@ -246,18 +246,23 @@ export function createClientAnalytics({ supabase, client }) {
 
   function renderTrend(selection, visible) {
     const weekly = selection.kind === "weekly";
+    const backfill = selection.kind === "backfill";
     const options = [["views", "Views"], ["engagement", "Engagement"], ["rate", "Engagement rate"]];
-    options.push(weekly ? ["followers", "Follower totals"] : ["organicViews", "Organic views"], ...(!weekly ? [["follows", "New follows"]] : []));
+    if (weekly) options.push(["followers", "Follower totals"]);
+    else options.push(["organicViews", "Organic views"], ...(backfill ? [] : [["follows", "New follows"]]));
     const previousMetric = metric.value;
     metric.replaceChildren(...options.map(([key, label]) => new Option(label, key)));
     if (options.some(([key]) => key === previousMetric)) metric.value = previousMetric;
     const rows = weekly ? weeklies.filter(row => row.period_end <= selection.end).slice(-12).map(row => ({
       date: row.period_end, label: shortDate.format(asDate(row.period_end)), metrics: row.data.metrics || {}, weekly: true
+    })) : backfill ? (selection.data.daily || []).map(row => ({
+      date: row.date, label: shortDate.format(asDate(row.date)), metrics: row.metrics
     })) : (audit?.data.months || []).map(row => ({
       date: row.start, label: new Intl.DateTimeFormat("en-AU", { month: "short", timeZone: "UTC" }).format(asDate(row.start)),
       metrics: row.metrics
     }));
-    find("[data-trend-note]").textContent = weekly ? "Weekly reports through the selected period." : "Monthly audit results. November covers 1–11 November.";
+    find("[data-trend-note]").textContent = weekly ? "Weekly reports through the selected period." :
+      backfill ? "Daily results for this one-off backfill." : "Monthly audit results. November covers 1–11 November.";
     find("[data-legend]").replaceChildren(...visible.map(platform => element("span", "analytics-series analytics-series-" + platform.toLowerCase(), platform)));
     const hasValues = rows.some(row => visible.some(platform => Number.isFinite(trendValue(row.metrics[platform], metric.value))));
     canvas.hidden = !hasValues;
@@ -286,7 +291,7 @@ export function createClientAnalytics({ supabase, client }) {
     renderTrend(selection, visible);
     const findings = find("[data-findings]");
     const insights = audit?.data.findings || [];
-    findings.hidden = !insights.length || selection.kind === "weekly";
+    findings.hidden = !insights.length || selection.kind !== "audit";
     find(".analytics-findings").replaceChildren(...insights.map(({ title, copy }) => {
       const article = element("article");
       article.append(element("h4", null, title), element("p", null, copy));
@@ -314,7 +319,12 @@ export function createClientAnalytics({ supabase, client }) {
         const isAdjacent = previous && asDate(row.period_start) - asDate(previous.period_end) === 86400000;
         return { kind: "weekly", start: row.period_start, end: row.period_end, data: row.data,
           previous: row.data.previous || (isAdjacent ? previous.data : null), label: dateRange(row.period_start, row.period_end) };
-      }).reverse();
+      });
+      for (const row of data.filter(report => report.kind === "backfill")) {
+        periods.push({ kind: "backfill", start: row.period_start, end: row.period_end, data: row.data,
+          label: "Backfill · " + dateRange(row.period_start, row.period_end) });
+      }
+      periods.sort((a, b) => b.end.localeCompare(a.end));
       if (audit) {
         periods.push({ kind: "audit", start: audit.period_start, end: audit.period_end, data: audit.data,
           label: "2026 audit · " + dateRange(audit.period_start, audit.period_end) });
@@ -330,7 +340,8 @@ export function createClientAnalytics({ supabase, client }) {
       }
       find("[data-coverage]").textContent = [
         audit ? "Audit coverage " + dateRange(audit.period_start, audit.period_end) : "",
-        weeklies.length ? "Latest weekly report through " + longDate.format(asDate(weeklies.at(-1).period_end)) : ""
+        periods[0].kind === "weekly" ? "Latest weekly report through " + longDate.format(asDate(periods[0].end)) :
+          periods[0].kind === "backfill" ? "Backfill through " + longDate.format(asDate(periods[0].end)) : ""
       ].filter(Boolean).join(" · ");
       period.replaceChildren(...periods.map((item, index) => new Option(item.label, String(index))));
       period.disabled = false;
