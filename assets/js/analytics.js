@@ -166,10 +166,6 @@ export function createClientAnalytics({ supabase, client }) {
         <p class="analytics-meta" data-empty-trend hidden>No figures are available for this metric.</p>
         <details class="analytics-trend-data"><summary>View trend data</summary><div data-trend-table></div></details>
       </section>
-      <section class="analytics-section" data-findings hidden aria-labelledby="analytics-audit-title">
-        <div class="analytics-section-heading"><div><h3 id="analytics-audit-title">From the 2026 audit</h3><p class="analytics-meta">1 March – 11 November 2026</p></div></div>
-        <div class="analytics-findings"></div>
-      </section>
     </div>`;
   const find = selector => panel.querySelector(selector);
   const period = find("[data-period]");
@@ -180,7 +176,6 @@ export function createClientAnalytics({ supabase, client }) {
   const status = find(".analytics-status");
   const retry = find(".analytics-retry");
   let timeline = [];
-  let insights = [];
   let periods = [];
   let loading = false;
   let loaded = false;
@@ -271,13 +266,6 @@ export function createClientAnalytics({ supabase, client }) {
     renderPosts(selection, visible);
     renderMetrics(selection, visible);
     renderTrend(selection, visible);
-    const findings = find("[data-findings]");
-    findings.hidden = !insights.length || selection.kind !== "full";
-    find(".analytics-findings").replaceChildren(...insights.map(({ title, copy }) => {
-      const article = element("article");
-      article.append(element("h4", null, title), element("p", null, copy));
-      return article;
-    }));
   }
 
   async function load() {
@@ -296,7 +284,6 @@ export function createClientAnalytics({ supabase, client }) {
       const reports = createReportingPeriods(data || []);
       periods = reports.periods;
       timeline = reports.months;
-      insights = reports.findings;
       if (!periods.length) {
         status.textContent = "No analytics reports are available yet.";
         retry.hidden = false;

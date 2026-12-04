@@ -45,7 +45,7 @@
 .analytics-section { border-top: 1px solid var(--analytics-rule); }
 .analytics-status { padding: 0 32px 20px; }
 .analytics-retry { margin: 0 32px 20px; cursor: pointer; }
-.analytics-posts, .analytics-metrics, .analytics-findings {
+.analytics-posts, .analytics-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   gap: 20px;
@@ -109,9 +109,6 @@
 .analytics-trend-data summary { cursor: pointer; width: fit-content; }
 .analytics-trend-data table { width: 100%; border-collapse: collapse; margin-top: 9px; font-variant-numeric: tabular-nums; }
 .analytics-trend-data :is(th, td) { border-bottom: 1px solid var(--analytics-rule); padding: 7px 10px; text-align: left; }
-.analytics-findings article { padding: 12px 0 0; border-top: 1px solid var(--analytics-rule); }
-.analytics-findings h4 { font-size: 1rem; margin-bottom: 6px; }
-.analytics-findings p { font-size: .95rem; line-height: 1.55; }
 @media (max-width: 560px) {
   .analytics-filters { width: 100%; }
   .analytics-filters label { min-width: 0; flex: 1 1 100%; }
