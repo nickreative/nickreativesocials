@@ -1,13 +1,11 @@
-const platforms = ["Facebook", "Instagram"];
+import { createReportingPeriods, dateRange, platforms } from "./analytics-periods.js";
+
 const count = new Intl.NumberFormat("en-AU");
 const shortDate = new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
-const longDate = new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const monthName = new Intl.DateTimeFormat("en-AU", { month: "long", year: "numeric", timeZone: "UTC" });
+const shortMonth = new Intl.DateTimeFormat("en-AU", { month: "short", year: "2-digit", timeZone: "UTC" });
 const asDate = value => new Date(value + "T00:00:00Z");
-const dateRange = (start, end) => shortDate.format(asDate(start)) + " – " + longDate.format(asDate(end));
 const number = value => Number.isFinite(value) ? count.format(value) : "—";
 const percentage = value => Number.isFinite(value) ? value.toFixed(2) + "%" : "—";
-const signed = value => Number.isFinite(value) ? (value > 0 ? "+" : value < 0 ? "−" : "") + count.format(Math.abs(value)) : "—";
 const rate = stats => stats?.views > 0 && Number.isFinite(stats.engagement) ? 100 * stats.engagement / stats.views : null;
 
 function element(tag, className, content) {
@@ -110,7 +108,7 @@ function drawTrend(canvas, rows, visible, metric) {
         return;
       }
       const point = [x(index), y(value)];
-      if (previous && asDate(row.date) - asDate(rows[index - 1].date) <= (row.weekly ? 7 : 31) * 86400000) {
+      if (previous && asDate(row.date) - asDate(rows[index - 1].date) <= 31 * 86400000) {
         context.beginPath();
         context.moveTo(...previous);
         context.lineTo(...point);
@@ -181,20 +179,20 @@ export function createClientAnalytics({ supabase, client }) {
   const canvas = find("canvas");
   const status = find(".analytics-status");
   const retry = find(".analytics-retry");
-  let audit;
-  let weeklies = [];
+  let timeline = [];
+  let insights = [];
   let periods = [];
   let loading = false;
   let loaded = false;
   let chart;
 
   function renderPosts(selection, visible) {
-    find("[data-ranking]").textContent = selection.data.rankingNote || "Lifetime figures for posts published in the selected period.";
+    find("[data-ranking]").textContent = "Lifetime figures at the available export for posts published in the selected period.";
     const list = find("[data-posts]");
     list.replaceChildren();
     for (const platform of visible) {
       const column = element("div", "analytics-post-column");
-      const posts = (selection.data.posts?.[platform] || audit?.data.posts?.[platform] || [])
+      const posts = (selection.data.posts?.[platform] || [])
         .filter(post => post.date >= selection.start && post.date <= selection.end && Number.isFinite(post[sort.value]))
         .sort((a, b) => b[sort.value] - a[sort.value] || b.date.localeCompare(a.date))
         .slice(0, 3);
@@ -215,20 +213,12 @@ export function createClientAnalytics({ supabase, client }) {
     group.replaceChildren();
     for (const platform of visible) {
       const stats = selection.data.metrics?.[platform] || {};
-      const previous = selection.previous?.metrics?.[platform];
       const followersNote = stats.followerDate ? "Snapshot " + shortDate.format(asDate(stats.followerDate)) : "";
-      const followerChange = stats.followerChange ?? (
-        Number.isFinite(stats.followers) && Number.isFinite(previous?.followers) ? stats.followers - previous.followers : null
-      );
-      const difference = key => Number.isFinite(stats[key]) && Number.isFinite(previous?.[key]) ? signed(stats[key] - previous[key]) + " vs previous week" : "";
-      const previousRate = rate(previous);
-      const rateChange = Number.isFinite(rate(stats)) && Number.isFinite(previousRate) ?
-        new Intl.NumberFormat("en-AU", { signDisplay: "exceptZero", maximumFractionDigits: 2 }).format(rate(stats) - previousRate) + " pp vs previous week" : "";
       const items = [
-        ["Views", number(stats.views), difference("views") || (Number.isFinite(stats.organicViews) ? number(stats.organicViews) + " organic" : "")],
-        ["Engagement", number(stats.engagement), difference("engagement")],
-        ["Engagement rate", percentage(rate(stats)), rateChange || "Interactions ÷ views"],
-        ["Followers", number(stats.followers), [followersNote, Number.isFinite(followerChange) ? signed(followerChange) + " net" : "", Number.isFinite(stats.follows) ? number(stats.follows) + " new follows" : ""].filter(Boolean).join(" · ")]
+        ["Views", number(stats.views), Number.isFinite(stats.organicViews) ? number(stats.organicViews) + " organic" : ""],
+        ["Engagement", number(stats.engagement), ""],
+        ["Engagement rate", percentage(rate(stats)), "Interactions ÷ views"],
+        ["Followers", number(stats.followers), [followersNote, Number.isFinite(stats.follows) ? number(stats.follows) + " reported new follows" : ""].filter(Boolean).join(" · ")]
       ];
       const block = element("div", "analytics-metric-block");
       const values = element("dl", "analytics-kpis");
@@ -241,28 +231,20 @@ export function createClientAnalytics({ supabase, client }) {
       block.append(element("h4", "analytics-platform", platform), values);
       group.append(block);
     }
-    find("[data-method]").textContent = selection.data.method || "Meta Business Suite content interactions divided by views. A dash indicates an unavailable figure.";
+    find("[data-method]").textContent = [selection.note,
+      "Meta Business Suite account views include paid and organic activity. Followers are dated snapshots. A dash indicates an unavailable figure."].filter(Boolean).join(" ");
   }
 
   function renderTrend(selection, visible) {
-    const weekly = selection.kind === "weekly";
-    const backfill = selection.kind === "backfill";
     const options = [["views", "Views"], ["engagement", "Engagement"], ["rate", "Engagement rate"]];
-    if (weekly) options.push(["followers", "Follower totals"]);
-    else options.push(["organicViews", "Organic views"], ...(backfill ? [] : [["follows", "New follows"]]));
+    options.push(["organicViews", "Organic views"], ["followers", "Follower snapshots"], ["follows", "Reported new follows"]);
     const previousMetric = metric.value;
     metric.replaceChildren(...options.map(([key, label]) => new Option(label, key)));
     if (options.some(([key]) => key === previousMetric)) metric.value = previousMetric;
-    const rows = weekly ? weeklies.filter(row => row.period_end <= selection.end).slice(-12).map(row => ({
-      date: row.period_end, label: shortDate.format(asDate(row.period_end)), metrics: row.data.metrics || {}, weekly: true
-    })) : backfill ? (selection.data.daily || []).map(row => ({
-      date: row.date, label: shortDate.format(asDate(row.date)), metrics: row.metrics
-    })) : (audit?.data.months || []).map(row => ({
-      date: row.start, label: new Intl.DateTimeFormat("en-AU", { month: "short", timeZone: "UTC" }).format(asDate(row.start)),
-      metrics: row.metrics
+    const rows = timeline.filter(month => month.start <= selection.end).map(month => ({
+      date: month.start, label: shortMonth.format(asDate(month.start)), metrics: month.data.metrics
     }));
-    find("[data-trend-note]").textContent = weekly ? "Weekly reports through the selected period." :
-      backfill ? "Daily results for this one-off backfill." : "Monthly audit results. November covers 1–11 November.";
+    find("[data-trend-note]").textContent = "Calendar-month totals through the selected period. Partial months include available data only.";
     find("[data-legend]").replaceChildren(...visible.map(platform => element("span", "analytics-series analytics-series-" + platform.toLowerCase(), platform)));
     const hasValues = rows.some(row => visible.some(platform => Number.isFinite(trendValue(row.metrics[platform], metric.value))));
     canvas.hidden = !hasValues;
@@ -290,8 +272,7 @@ export function createClientAnalytics({ supabase, client }) {
     renderMetrics(selection, visible);
     renderTrend(selection, visible);
     const findings = find("[data-findings]");
-    const insights = audit?.data.findings || [];
-    findings.hidden = !insights.length || selection.kind !== "audit";
+    findings.hidden = !insights.length || selection.kind !== "full";
     find(".analytics-findings").replaceChildren(...insights.map(({ title, copy }) => {
       const article = element("article");
       article.append(element("h4", null, title), element("p", null, copy));
@@ -312,38 +293,18 @@ export function createClientAnalytics({ supabase, client }) {
         .select("kind,period_start,period_end,data").eq("client", client)
         .order("kind").order("period_start", { ascending: false });
       if (error) throw error;
-      audit = data.find(row => row.kind === "audit");
-      weeklies = data.filter(row => row.kind === "weekly").reverse();
-      periods = weeklies.map((row, index) => {
-        const previous = weeklies[index - 1];
-        const isAdjacent = previous && asDate(row.period_start) - asDate(previous.period_end) === 86400000;
-        return { kind: "weekly", start: row.period_start, end: row.period_end, data: row.data,
-          previous: row.data.previous || (isAdjacent ? previous.data : null), label: dateRange(row.period_start, row.period_end) };
-      });
-      for (const row of data.filter(report => report.kind === "backfill")) {
-        periods.push({ kind: "backfill", start: row.period_start, end: row.period_end, data: row.data,
-          label: "Backfill · " + dateRange(row.period_start, row.period_end) });
-      }
-      periods.sort((a, b) => b.end.localeCompare(a.end));
-      if (audit) {
-        periods.push({ kind: "audit", start: audit.period_start, end: audit.period_end, data: audit.data,
-          label: "2026 audit · " + dateRange(audit.period_start, audit.period_end) });
-        for (const month of audit.data.months || []) {
-          periods.push({ kind: "audit", start: month.start, end: month.end, data: { ...audit.data, metrics: month.metrics, method: audit.data.monthMethod },
-            label: monthName.format(asDate(month.start)) + (month.end === audit.period_end ? " (partial)" : "") });
-        }
-      }
+      const reports = createReportingPeriods(data || []);
+      periods = reports.periods;
+      timeline = reports.months;
+      insights = reports.findings;
       if (!periods.length) {
         status.textContent = "No analytics reports are available yet.";
         retry.hidden = false;
         return;
       }
-      find("[data-coverage]").textContent = [
-        audit ? "Audit coverage " + dateRange(audit.period_start, audit.period_end) : "",
-        periods[0].kind === "weekly" ? "Latest weekly report through " + longDate.format(asDate(periods[0].end)) :
-          periods[0].kind === "backfill" ? "Backfill through " + longDate.format(asDate(periods[0].end)) : ""
-      ].filter(Boolean).join(" · ");
+      find("[data-coverage]").textContent = "Reporting coverage " + dateRange(periods[0].start, periods[0].end);
       period.replaceChildren(...periods.map((item, index) => new Option(item.label, String(index))));
+      period.selectedIndex = timeline.length ? 1 : 0;
       period.disabled = false;
       find("[data-dashboard]").hidden = false;
       render();
