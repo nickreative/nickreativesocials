@@ -806,6 +806,7 @@
 <link rel="stylesheet" href="/assets/css/calendar.css">
 <link rel="stylesheet" href="/assets/css/approved-grid.css">
 <link rel="stylesheet" href="/assets/css/highlights.css">
+<link rel="stylesheet" href="/assets/css/analytics.css">
 </head>
 <body>
   <div class="page">
@@ -936,12 +937,15 @@
     import { supabase } from "/assets/js/supabase.js";
 import { createPortalCalendar } from "/assets/js/calendar.js";
 import { createContentHighlights } from "/assets/js/highlights.js";
+import { createClientAnalytics } from "/assets/js/analytics.js";
 
     const { data: sessionData } = await supabase.auth.refreshSession();
     const user = sessionData?.session?.user;
 
     if (!user || user.app_metadata?.role !== "client") {
-      window.location.href = location.hash === "#calendar" ? "/login/?next=calendar" : new URLSearchParams(location.search).get("post") ? `/login/?next=review&post=${encodeURIComponent(new URLSearchParams(location.search).get("post"))}` : "/login/";
+      const section = location.hash.slice(1);
+      const post = new URLSearchParams(location.search).get("post");
+      window.location.href = ["calendar", "analytics"].includes(section) ? `/login/?next=${section}` : post ? `/login/?next=review&post=${encodeURIComponent(post)}` : "/login/";
       throw new Error("Not authorised");
     }
 
@@ -965,7 +969,8 @@ import { createContentHighlights } from "/assets/js/highlights.js";
       user.user_metadata?.name || user.email || "Client access";
 
     const contentModule = createContentHighlights({supabase,user,content:document.querySelector(".workspace"),client,clientLabel});
-    createPortalCalendar({supabase,user,content:contentModule,client,clientLabel});
+    const analytics = client === "livencommunities" ? createClientAnalytics({supabase,client}) : null;
+    createPortalCalendar({supabase,user,content:contentModule,client,clientLabel,analytics});
 
     const { data: posts, error } = await supabase
       .from("posts")

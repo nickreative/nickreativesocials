@@ -1,7 +1,7 @@
 import { localDate, monthCells, canEditIdea } from './calendar-model.js';
 import {dateHeading, defaultDateHeading} from './calendar-seasons.js';
 
-export function createPortalCalendar({supabase,user,content,client,clientLabel,clientSelect}) {
+export function createPortalCalendar({supabase,user,content,client,clientLabel,clientSelect,analytics}) {
   const admin=user.app_metadata?.role==='admin';
   const tabbar=document.createElement('nav');tabbar.className='portal-tabs';tabbar.setAttribute('role','tablist');tabbar.setAttribute('aria-label','Portal sections');
   const contentTab=document.createElement('button'),calendarTab=document.createElement('button');
@@ -11,6 +11,24 @@ export function createPortalCalendar({supabase,user,content,client,clientLabel,c
   content.id ||= 'content-panel';content.setAttribute('role','tabpanel');content.setAttribute('aria-labelledby',contentTab.id);
   contentTab.setAttribute('aria-controls',content.id);calendarTab.setAttribute('aria-controls',host.id);
   content.before(tabbar);content.after(host);
+  const tabs=[{button:contentTab,panel:content,key:''},{button:calendarTab,panel:host,key:'calendar',open:load}];
+  if(analytics){
+    const button=document.createElement('button');
+    button.type='button';button.id='portal-tab-analytics';button.textContent='Analytics';
+    button.setAttribute('role','tab');button.setAttribute('aria-controls',analytics.panel.id);
+    analytics.panel.setAttribute('role','tabpanel');analytics.panel.setAttribute('aria-labelledby',button.id);
+    host.after(analytics.panel);tabbar.append(button);
+    const analyticsTab={button,panel:analytics.panel,key:'analytics',open:analytics.load};
+    tabs.push(analyticsTab);
+    if(admin){
+      const showForLiven=()=>{
+        button.hidden=clientSelect.value!=='livencommunities';
+        if(button.hidden&&!analytics.panel.hidden)switchTab(tabs[0]);
+      };
+      showForLiven();
+      clientSelect.addEventListener('change',showForLiven);
+    }
+  }
   host.innerHTML=`<div class="calendar-toolbar"><div><h2 class="calendar-month-label"></h2><p class="calendar-client-label"></p></div><div class="calendar-controls"><div class="calendar-client" hidden></div><button type="button" data-action="previous" aria-label="Previous month">←</button><button type="button" data-action="today">Today</button><button type="button" data-action="next" aria-label="Next month">→</button><button type="button" class="primary" data-action="add">Add idea</button></div></div><p class="calendar-message" role="status" aria-live="polite"></p><div class="calendar-weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div><div class="calendar-month" aria-label="Content planning calendar"></div><p class="calendar-legend">Select a date to add an idea, or select an idea to see its notes. Dates are plans for content; they do not schedule automatic publishing.</p>`;
   const dialog=document.createElement('dialog');dialog.className='idea-dialog';dialog.setAttribute('aria-labelledby','idea-dialog-title');
   dialog.innerHTML=`<form><h2 id="idea-dialog-title">Post idea</h2><label>Date<input name="date" type="date" required></label><label>Post idea<input name="description" required maxlength="300" placeholder="Approximate description of post"></label><label>Notes<textarea name="notes" maxlength="5000" placeholder="Include any information such as waiting on assets, or pending launch dates."></textarea></label><p class="idea-credit"></p><label class="idea-notify"><input name="notify" type="checkbox">Notify the client by email</label><p class="idea-notification-note"></p><p class="idea-error" role="status" aria-live="polite"></p><div class="idea-actions"><button class="idea-archive" type="button">Remove idea</button><button class="idea-cancel" type="button">Cancel</button><button class="primary idea-save" type="submit">Save idea</button></div></form>`;
@@ -41,16 +59,28 @@ export function createPortalCalendar({supabase,user,content,client,clientLabel,c
   async function moveIdea(idea,date){if(!admin||busy||date===idea.idea_date)return;busy=true;host.setAttribute('aria-busy','true');host.querySelectorAll('button,select').forEach(x=>x.disabled=true);message.textContent='Moving idea…';try{const result=await supabase.from('calendar_ideas').update({idea_date:date,notify_clients:false}).eq('id',idea.id).eq('updated_at',idea.updated_at).select().single();if(result.error)throw result.error;view=new Date(`${date}T12:00:00`);await load();grid.querySelector(`[data-idea-id="${idea.id}"]`)?.focus();message.textContent='Idea moved. No client email was sent.';}catch{await load();message.textContent='Could not move this idea. Its date may have changed, or your connection was interrupted. Check the calendar before retrying.';}finally{busy=false;host.removeAttribute('aria-busy');host.querySelectorAll('button,select').forEach(x=>x.disabled=false);}}
   function clearDrag(){grid.querySelectorAll('.is-drop-target,.is-dragging').forEach(el=>el.classList.remove('is-drop-target','is-dragging'));}
   function label(){return admin?calendarClient.selectedOptions[0]?.textContent:clientLabel;}
-  function switchTab(calendar){
-    if(busy)return;
-    if(admin&&!calendar){const value=selectedClient==='belmo'?'belmogroup':selectedClient;if(clientSelect.value!==value){clientSelect.value=value;clientSelect.dispatchEvent(new Event('change'));}}
-    content.hidden=calendar;host.hidden=!calendar;
-    [contentTab,calendarTab].forEach((b,i)=>{b.setAttribute('aria-selected',String(i===Number(calendar)));b.tabIndex=i===Number(calendar)?0:-1;});
-    if(calendar){content.querySelectorAll('video').forEach(v=>v.pause());load();}
-    history.replaceState(null,'',`${location.pathname}${location.search}${calendar?'#calendar':''}`);
+  function switchTab(tab){
+    if(busy)return false;
+    if(admin&&!tab.key){const value=selectedClient==='belmo'?'belmogroup':selectedClient;if(clientSelect.value!==value){clientSelect.value=value;clientSelect.dispatchEvent(new Event('change'));}}
+    for(const item of tabs){
+      const selected=item===tab;
+      item.panel.hidden=!selected;item.button.tabIndex=selected?0:-1;
+      item.button.setAttribute('aria-selected',String(selected));
+    }
+    if(tab.key)content.querySelectorAll('video').forEach(v=>v.pause());
+    tab.open?.();
+    history.replaceState(null,'',`${location.pathname}${location.search}${tab.key?'#'+tab.key:''}`);
+    return true;
   }
-  contentTab.onclick=()=>switchTab(false);calendarTab.onclick=()=>switchTab(true);
-  tabbar.onkeydown=e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const next=e.key==='End'||(e.key!=='Home'&&e.target===contentTab);switchTab(next);(next?calendarTab:contentTab).focus();}};
+  tabs.forEach(tab=>tab.button.onclick=()=>switchTab(tab));
+  tabbar.onkeydown=e=>{
+    const available=tabs.filter(tab=>!tab.button.hidden);
+    const current=available.findIndex(tab=>tab.button===e.target);
+    if(current<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+    e.preventDefault();
+    const next=e.key==='Home'?0:e.key==='End'?available.length-1:(current+(e.key==='ArrowRight'?1:-1)+available.length)%available.length;
+    if(switchTab(available[next]))available[next].button.focus();
+  };
   function render(){
     host.querySelector('.calendar-month-label').textContent=view.toLocaleDateString('en-AU',{month:'long',year:'numeric'});
     host.querySelector('.calendar-client-label').textContent=`${label()} · Shared content planning`;
@@ -112,6 +142,6 @@ export function createPortalCalendar({supabase,user,content,client,clientLabel,c
   host.querySelector('[data-action=next]').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1,12);load();};
   host.querySelector('[data-action=today]').onclick=()=>{view=new Date();load();};
   host.querySelector('[data-action=add]').onclick=e=>open(null,localDate(new Date(view.getFullYear(),view.getMonth(),view.getMonth()===new Date().getMonth()&&view.getFullYear()===new Date().getFullYear()?new Date().getDate():1,12)),e.currentTarget);
-  switchTab(location.hash==='#calendar');
+  switchTab(tabs.find(tab=>tab.key===location.hash.slice(1)&&!tab.button.hidden)||tabs[0]);
   return {reload:load};
 }
