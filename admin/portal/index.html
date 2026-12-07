@@ -1091,7 +1091,9 @@ saveBtn.onclick = async () => {
   const { error: updateError } = await supabase
     .from("posts")
     .update(payload)
-    .eq("id", currentPost.id);
+    .eq("id", currentPost.id)
+    .select("id")
+    .single();
 
   if (updateError) {
     throw updateError;
@@ -1172,65 +1174,96 @@ clearBtn.onclick = async () => {
 };
 
 /* ---------- SHIFT + NEW ---------- */
-addNewBtn.onclick = async () => {
-  if (!confirm("Add a post at slot 1 and shift the queue? Any post in slot 12 and its media will be removed.")) return;
-  const posts = await loadPosts(currentClient);
+async function clearPendingPostMedia() {
+  const queue = supabase.from("post_media_cleanup");
+  const batchSize = 50;
 
-  const slot12 = posts.find((p) => Number(p.slot) === 12);
-  if (slot12) {
-    await removeFilesForPost(slot12);
-    await supabase.from("posts").delete().eq("id", slot12.id);
-  }
+  try {
+    for (;;) {
+      const { data, error } = await queue.select("path").order("queued_at").order("path").limit(batchSize);
+      if (error) throw error;
+      if (!data.length) return;
 
-  for (let s = 11; s >= 1; s--) {
-    const p = posts.find((x) => Number(x.slot) === s);
-    if (!p) continue;
+      const paths = data.map(({ path }) => path);
+      const { error: storageError } = await supabase.storage.from("social-media").remove(paths);
+      if (storageError) throw storageError;
 
-    const { error } = await supabase
-      .from("posts")
-      .update({ slot: s + 1 })
-      .eq("id", p.id);
-
-    if (error) {
-      alert("Shift failed. Check console.");
-      console.error(error);
-      return;
+      const { data: cleared, error: queueError } = await queue.delete().in("path", paths).select("path");
+      if (queueError) throw queueError;
+      if (cleared.length !== paths.length) {
+        const { data: pending, error: pendingError } = await queue.select("path").in("path", paths).limit(1);
+        if (pendingError) throw pendingError;
+        if (pending.length) throw new Error("Some files still await cleanup.");
+      }
+      if (paths.length < batchSize) return;
     }
+  } catch (error) {
+    console.error("Post media cleanup is pending", error);
+    document.getElementById("workspaceMessage").textContent =
+      "Some removed post files may still be in storage. The portal will retry when it is reopened or the queue is advanced.";
   }
+}
 
-  await render(currentClient);
+addNewBtn.onclick = async () => {
+  const client = currentClient;
+  const workspaceMessage = document.getElementById("workspaceMessage");
+  addNewBtn.disabled = clearBtn.disabled = saveBtn.disabled = clientSelect.disabled = true;
 
-  currentPost = null;
-  carousel.innerHTML = "";
-  slides = [];
-  currentSlideIndex = 0;
+  try {
+    const { data: posts, error: loadError } = await supabase
+      .from("posts").select("id,slot").eq("client", client).gte("slot", 1).lte("slot", 12);
+    if (loadError) throw loadError;
 
-  preview.hidden = true;
-  editor.hidden = true;
+    const slots = Array(12).fill(null);
+    for (const post of posts) slots[post.slot - 1] = post.id;
+    const message = slots[11]
+      ? "Add a post at slot 1 and shift the queue? The post in slot 12, its approval history and its media will be permanently removed. Links to deleted media in receipt emails will stop working."
+      : "Add a post at slot 1 and shift the queue?";
+    if (!confirm(message)) return;
 
-  captionEl.textContent = "";
-  captionInput.value = "";
-  platformSelect.value = "instagram";
-  thumbInput.value = "";
-  mediaInput.value = "";
-  clearMediaItemPreviews();
-  mediaItems = [];
-  renderMediaOrder();
-  aspectSelect.value = "5:4";
-  carousel.style.aspectRatio = "4 / 5";
+    const { error } = await supabase.rpc("advance_post_queue", { target_client: client, expected_slots: slots });
+    if (error) throw error;
 
-  document.getElementById("emptyPreview").hidden = true;
-  document.getElementById("emptyEditor").hidden = true;
-  document.getElementById("editorSlot").textContent = "Slot 1";
-  document.getElementById("previewLabel").textContent = "New post";
-  document.getElementById("reviewStatus").textContent = "New post";
-  document.getElementById("reviewFeedback").textContent = "Not yet shared for review.";
-  loadFacebookItems(null);
-  viewingFacebook = false;
-  currentPost = { id: null, client: currentClient, slot: 1 };
-  refreshPreview();
-  preview.hidden = false;
-  editor.hidden = false;
+    await render(client);
+
+    currentPost = null;
+    carousel.innerHTML = "";
+    slides = [];
+    currentSlideIndex = 0;
+
+    preview.hidden = true;
+    editor.hidden = true;
+
+    captionEl.textContent = "";
+    captionInput.value = "";
+    platformSelect.value = "instagram";
+    thumbInput.value = "";
+    mediaInput.value = "";
+    clearMediaItemPreviews();
+    mediaItems = [];
+    renderMediaOrder();
+    aspectSelect.value = "5:4";
+    carousel.style.aspectRatio = "4 / 5";
+
+    document.getElementById("emptyPreview").hidden = true;
+    document.getElementById("emptyEditor").hidden = true;
+    document.getElementById("editorSlot").textContent = "Slot 1";
+    document.getElementById("previewLabel").textContent = "New post";
+    document.getElementById("reviewStatus").textContent = "New post";
+    document.getElementById("reviewFeedback").textContent = "Not yet shared for review.";
+    loadFacebookItems(null);
+    viewingFacebook = false;
+    currentPost = { id: null, client: currentClient, slot: 1 };
+    refreshPreview();
+    preview.hidden = false;
+    editor.hidden = false;
+    await clearPendingPostMedia();
+  } catch (error) {
+    console.error("Queue advance failed", error);
+    workspaceMessage.textContent = error.message || "Could not advance the queue. Refresh and try again.";
+  } finally {
+    addNewBtn.disabled = clearBtn.disabled = saveBtn.disabled = clientSelect.disabled = false;
+  }
 };
 
 /* ---------- PLATFORM CHANGE ---------- */
@@ -1253,7 +1286,7 @@ const analytics = createClientAnalytics({supabase,client:"livencommunities"});
 createPortalCalendar({supabase,user,content:contentModule,client:currentClient,clientSelect,analytics});
 
 /* ---------- INIT ---------- */
-render(currentClient);
+render(currentClient).then(clearPendingPostMedia);
 </script>
 
 </body>
