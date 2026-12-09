@@ -273,13 +273,27 @@
     .media-order-type {
       position: absolute;
       right: 4px;
-      bottom: 4px;
+      bottom: 32px;
       padding: 2px 5px;
       background: rgba(0,0,0,0.7);
       color: #fff;
       font-size: 9px;
       text-transform: uppercase;
       pointer-events: none;
+    }
+
+    .fb-order-item { position: relative; }
+
+    .admin-workspace button.remove-frame {
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 27px;
+      min-height: 27px;
+      padding: 0;
+      background: #fff;
+      font-size: 19px;
+      line-height: 1;
     }
 
     #uploadProgress {
@@ -307,7 +321,7 @@
 <main class="admin-workspace">
 <section class="panel queue-panel" aria-label="Content queue"><div class="panel-heading"><h2>Content queue</h2><span class="panel-meta">12 slots</span></div><div class="queue-controls"><label>Client<select id="clientSelect"><option value="livencommunities">Liven Communities</option><option value="suitecollection">Suite Collection</option><option value="pocky">Pocky</option><option value="vicalates">Vicalates</option><option value="belmogroup">Belmo Group</option></select></label><button id="addNewBtn" class="primary" type="button">Add post at the top</button><p class="help">Shifts the queue down one slot. If slot 12 is occupied, that post is removed.</p></div><div id="queueSummary" class="summary" aria-live="polite"></div><p id="workspaceMessage" class="notice" role="status"></p><div class="grid" id="grid"></div><p class="help legend">✓ Approved · ? Changes · NEW Awaiting review<br>Select a slot to edit. Drag slots to swap their order.</p></section>
 <section class="panel preview-panel" aria-label="Post preview"><div class="panel-heading"><h2>Preview</h2><span id="previewLabel" class="panel-meta">No post selected</span><button id="downloadPostBtn" class="download-post-button" type="button" hidden>Download post ↓</button></div><div id="adminVersions" class="preview-versions" hidden aria-label="Post versions"><button id="primaryVersionBtn" type="button" class="version-button" aria-pressed="true">Instagram</button><button id="facebookVersionBtn" type="button" class="version-button" aria-pressed="false">Facebook</button><p class="fb-version-note">Preview your current edits. Both versions share the caption and approval.</p></div><div id="emptyPreview">Select a post from the queue to preview its media and caption.</div><div class="preview" id="preview" hidden><div id="facebookPreview" hidden></div><div id="instagramPreview"><div id="carousel" class="carousel"></div><div class="carousel-controls"><button id="prevSlide" aria-label="Previous slide">←</button><span id="slideCount" class="panel-meta"></span><button id="nextSlide" aria-label="Next slide">→</button></div><p id="caption"></p></div><div id="linkedinPreview" hidden><div class="linkedin-card"><div class="linkedin-header"><div class="linkedin-avatar">N</div><div class="linkedin-meta"><strong id="linkedinBrand">Client Preview</strong><br><span>Preview only</span></div></div><div id="linkedinCaption" class="linkedin-caption"></div><div id="linkedinMedia" class="linkedin-media"></div></div></div></div></section>
-<section class="panel editor-panel" aria-label="Content editor"><div class="panel-heading"><h2>Post details</h2><span id="editorSlot" class="panel-meta">—</span></div><div id="emptyEditor">Select an existing post or an empty slot to start editing.</div><div id="editor" class="panel-body" hidden><div class="review-details"><span class="eyebrow">Client review</span><strong id="reviewStatus"></strong><p id="reviewFeedback"></p></div><label>Platform<select id="platformSelect"><option value="instagram">Instagram</option><option value="linkedin">LinkedIn</option></select></label><label>Format<select id="aspectSelect"><option value="5:4">Portrait · 4:5</option><option value="9:16">Reel · 9:16</option><option value="16:9">Landscape · 16:9</option></select></label><label>Caption<textarea id="captionInput" rows="6" placeholder="Write the post caption…"></textarea></label><label>Queue thumbnail<input type="file" id="thumbInput" accept="image/*"></label><section class="media-section"><h3 id="primaryMediaHeading">Instagram media</h3><label>Images and videos<input type="file" id="mediaInput" accept="image/*,video/*" multiple></label><p class="help">Selecting media replaces the existing carousel when you save.</p><div class="media-order-wrap" id="mediaOrderWrap" hidden><p class="media-order-help">Drag media or use the arrows to change its order.</p><div class="media-order" id="mediaOrder"></div></div></section><section class="media-section"><h3>Facebook media</h3><label class="fb-reuse"><input type="checkbox" id="facebookReuse" checked>Reuse photos from the primary version</label><p class="help">Stills only by default. Upload separate stills when Facebook needs different artwork.</p><label class="fb-reuse"><input type="checkbox" id="facebookMirror">Mirror the primary carousel, including videos</label><p class="help">Uses the same media and order as Instagram or LinkedIn for this post.</p><div id="facebookCustom" hidden><label>Facebook stills<input type="file" id="facebookInput" accept="image/*" multiple></label><p class="help">Selecting files replaces the Facebook set when you save. Use the arrows to arrange them.</p><div id="facebookOrder" class="fb-order"></div></div><p id="facebookMessage" class="notice" role="status"></p></section><div class="editor-actions"><button id="saveBtn" class="primary">Save post</button><button id="clearBtn">Clear content</button></div><p id="uploadProgress" class="notice" role="status" aria-live="polite"></p></div></section>
+<section class="panel editor-panel" aria-label="Content editor"><div class="panel-heading"><h2>Post details</h2><span id="editorSlot" class="panel-meta">—</span></div><div id="emptyEditor">Select an existing post or an empty slot to start editing.</div><div id="editor" class="panel-body" hidden><div class="review-details"><span class="eyebrow">Client review</span><strong id="reviewStatus"></strong><p id="reviewFeedback"></p></div><label>Platform<select id="platformSelect"><option value="instagram">Instagram</option><option value="linkedin">LinkedIn</option></select></label><label>Format<select id="aspectSelect"><option value="5:4">Portrait · 4:5</option><option value="9:16">Reel · 9:16</option><option value="16:9">Landscape · 16:9</option></select></label><label>Caption<textarea id="captionInput" rows="6" placeholder="Write the post caption…"></textarea></label><label>Queue thumbnail<input type="file" id="thumbInput" accept="image/*"></label><section class="media-section"><h3 id="primaryMediaHeading">Instagram media</h3><label>Images and videos<input type="file" id="mediaInput" accept="image/*,video/*" multiple></label><p class="help">Selecting media replaces the existing carousel when you save.</p><div class="media-order-wrap" id="mediaOrderWrap" hidden><p class="media-order-help">Drag frames or use the arrows to reorder. Use × to remove a frame.</p><div class="media-order" id="mediaOrder"></div></div></section><section class="media-section"><h3>Facebook media</h3><label class="fb-reuse"><input type="checkbox" id="facebookReuse" checked>Reuse photos from the primary version</label><p class="help">Stills only by default. Upload separate stills when Facebook needs different artwork.</p><label class="fb-reuse"><input type="checkbox" id="facebookMirror">Mirror the primary carousel, including videos</label><p class="help">Uses the same media and order as Instagram or LinkedIn for this post.</p><div id="facebookCustom" hidden><label>Facebook stills<input type="file" id="facebookInput" accept="image/*" multiple></label><p class="help">Selecting files replaces the Facebook set when you save. Use the arrows to reorder, or × to remove a still.</p><div id="facebookOrder" class="fb-order"></div></div><p id="facebookMessage" class="notice" role="status"></p></section><div class="editor-actions"><button id="saveBtn" class="primary">Save post</button><button id="clearBtn">Clear content</button></div><p id="uploadProgress" class="notice" role="status" aria-live="polite"></p></div></section>
 </main></div>
 <script type="module">
 import { createFacebookPreview, facebookMedia, isVideoUrl } from "/assets/js/facebook-preview.js";
@@ -365,8 +379,11 @@ let slides = [];
 let currentSlideIndex = 0;
 let dragSourceSlot = null;
 let mediaItems = [];
+let mediaBeforeUpload = [];
 let mediaDragIndex = null;
 let facebookItems = [];
+let facebookBeforeUpload = [];
+const removedSavedFrames = new Set();
 let viewingFacebook = false;
 let selectedPreviewPost = null;
 const facebookInput = document.getElementById("facebookInput");
@@ -393,6 +410,7 @@ function clearFacebookItems() {
 }
 function loadFacebookItems(post) {
   clearFacebookItems();
+  facebookBeforeUpload = [];
   facebookReuse.checked = !Array.isArray(post?.facebook_media_urls);
   facebookMirror.checked = post?.facebook_mirror_primary === true;
   facebookItems = (post?.facebook_media_urls || []).map(url => ({kind:"existing",url}));
@@ -414,6 +432,22 @@ function renderFacebookOrder() {
       button.onclick = () => { if (saveBtn.disabled) return; const [moved] = facebookItems.splice(index,1); facebookItems.splice(index + direction,0,moved); renderFacebookOrder(); refreshPreview(); };
       controls.appendChild(button);
     });
+    tile.append(frameRemoveButton(`Facebook still ${index + 1}`, () => {
+      const removed = removeFrame(facebookItems, index);
+      if (!facebookItems.length && removed.kind === "file") {
+        facebookItems = facebookBeforeUpload;
+        facebookBeforeUpload = [];
+      }
+      if (!facebookItems.length) {
+        facebookReuse.checked = true;
+        facebookMessage.textContent = "Facebook will reuse the primary photos when you save.";
+      } else {
+        facebookMessage.textContent = removed.kind === "existing" ? "Save post to remove this still." : "Still removed from the upload.";
+      }
+      renderFacebookOrder();
+      focusAfterFrameRemoval(facebookOrder, index, facebookReuse.checked ? facebookReuse : facebookInput);
+      refreshPreview();
+    }));
     tile.append(image,controls); facebookOrder.appendChild(tile);
   });
 }
@@ -421,6 +455,7 @@ facebookInput.onchange = () => {
   const files = Array.from(facebookInput.files);
   if (files.some(file => !file.type.startsWith("image/"))) { facebookMessage.textContent = "Upload images for custom Facebook stills, or turn on mirroring to include primary videos."; facebookInput.value = ""; return; }
   if (!files.length) return;
+  if (!facebookItems.some(item => item.kind === "file")) facebookBeforeUpload = facebookItems;
   clearFacebookItems();
   facebookItems = files.map(file => ({kind:"file",file,previewUrl:URL.createObjectURL(file)}));
   facebookMessage.textContent = `${files.length} Facebook stills ready to save.`;
@@ -512,11 +547,10 @@ function showSlide(index) {
   });
 }
 
-function createMediaElement(url) {
-  const cleanUrl = url.split("?")[0].toLowerCase();
+function createMediaElement(url, video = isVideoUrl(url)) {
   let el;
 
-  if (cleanUrl.endsWith(".webm") || cleanUrl.endsWith(".mp4")) {
+  if (video) {
     el = document.createElement("video");
     el.src = url;
     el.muted = true;
@@ -557,6 +591,29 @@ function isVideoItem(item) {
   return isVideoUrl(item.url);
 }
 
+function frameRemoveButton(label, onRemove) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "remove-frame";
+  button.textContent = "×";
+  button.setAttribute("aria-label", `Remove ${label}`);
+  button.title = `Remove ${label}`;
+  button.onclick = () => { if (!saveBtn.disabled) onRemove(); };
+  return button;
+}
+
+function removeFrame(items, index) {
+  const [removed] = items.splice(index, 1);
+  if (removed.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+  if (removed.kind === "existing") removedSavedFrames.add(storagePathFromPublicUrl(removed.url));
+  return removed;
+}
+
+function focusAfterFrameRemoval(list, index, fallback) {
+  const remaining = list.querySelectorAll(".remove-frame");
+  (remaining[Math.min(index, remaining.length - 1)] || fallback).focus();
+}
+
 function renderMediaOrder() {
   mediaOrder.innerHTML = "";
   mediaOrderWrap.hidden = mediaItems.length === 0;
@@ -588,6 +645,7 @@ function renderMediaOrder() {
     tile.appendChild(type);
 
     tile.addEventListener("dragstart", (e) => {
+      if (saveBtn.disabled || e.target.closest("button")) { e.preventDefault(); return; }
       mediaDragIndex = index;
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData("text/plain", String(index));
@@ -612,6 +670,7 @@ function renderMediaOrder() {
       e.preventDefault();
       tile.classList.remove("drag-over");
 
+      if (saveBtn.disabled || mediaDragIndex === null) return;
       const sourceFromData = Number(e.dataTransfer.getData("text/plain"));
       const sourceIndex = Number.isInteger(sourceFromData) ? sourceFromData : mediaDragIndex;
       const targetIndex = index;
@@ -637,23 +696,39 @@ function renderMediaOrder() {
       controls.appendChild(button);
     });
     tile.appendChild(controls);
+    tile.append(frameRemoveButton(`${isVideoItem(item) ? "video" : "photo"} ${index + 1}`, () => {
+      const removed = removeFrame(mediaItems, index);
+      if (!mediaItems.length && removed.kind === "file") {
+        setExistingMediaItems(mediaBeforeUpload.map(item => item.url));
+      } else {
+        renderMediaOrder();
+      }
+      if (removed.kind === "existing") uploadProgress.textContent = "Save post to remove this frame.";
+      focusAfterFrameRemoval(mediaOrder, index, mediaInput);
+      refreshPreview();
+    }));
     mediaOrder.appendChild(tile);
   });
 }
 
 function setExistingMediaItems(urls = []) {
   clearMediaItemPreviews();
+  mediaBeforeUpload = [];
   mediaItems = urls.map((url) => ({ kind: "existing", url }));
   renderMediaOrder();
 }
 
 mediaInput.addEventListener("change", () => {
+  const files = Array.from(mediaInput.files);
+  if (!files.length) return;
+  if (!mediaItems.some(item => item.kind === "file")) mediaBeforeUpload = mediaItems;
   clearMediaItemPreviews();
-  mediaItems = Array.from(mediaInput.files).map((file) => ({
+  mediaItems = files.map((file) => ({
     kind: "file",
     file,
     previewUrl: URL.createObjectURL(file)
   }));
+  mediaInput.value = "";
   renderMediaOrder();
   refreshPreview();
 });
@@ -675,7 +750,7 @@ function renderLinkedInMedia(urls) {
     const tile = document.createElement("div");
     tile.className = "linkedin-tile";
 
-    const mediaEl = createMediaElement(url);
+    const mediaEl = createMediaElement(url, isVideoItem(mediaItems[index]));
     tile.appendChild(mediaEl);
 
     if (count > 4 && index === 3) {
@@ -721,7 +796,7 @@ function renderPostPreview(post) {
   currentSlideIndex = 0;
 
   (post?.media_urls || []).forEach((url, i) => {
-    const el = createMediaElement(url);
+    const el = createMediaElement(url, isVideoItem(mediaItems[i]));
     if (i === 0) el.classList.add("active");
     carousel.appendChild(el);
     slides.push(el);
@@ -798,6 +873,8 @@ async function swapSlots(slotA, slotB) {
 async function render(client) {
   document.querySelectorAll("video").forEach(video => video.pause());
   clearFacebookItems();
+  removedSavedFrames.clear();
+  mediaBeforeUpload = [];
   facebookView.close();
   document.getElementById("adminVersions").hidden = true;
   downloadPostBtn.hidden = true;
@@ -872,6 +949,7 @@ async function render(client) {
         client: currentClient,
         slot: slot
       };
+      removedSavedFrames.clear();
 
       preview.hidden = false;
       editor.hidden = false;
@@ -1102,7 +1180,9 @@ saveBtn.onclick = async () => {
   postSaved = true;
   // Delete obsolete media only after both variants have been saved successfully.
   const retained = new Set([thumbnailUrl, ...mediaUrls, ...(facebookUrls || [])].filter(Boolean).map(storagePathFromPublicUrl));
-  const obsolete = [existing.thumbnail_url, ...(existing.media_urls || []), ...(existing.facebook_media_urls || [])].filter(Boolean).map(storagePathFromPublicUrl).filter(path => path && !retained.has(path));
+  // Individually removed frames may still be linked in feedback receipts.
+  // The post's normal queue rollover handles unreferenced storage files.
+  const obsolete = [existing.thumbnail_url, ...(existing.media_urls || []), ...(existing.facebook_media_urls || [])].filter(Boolean).map(storagePathFromPublicUrl).filter(path => path && !retained.has(path) && !removedSavedFrames.has(path));
   if (obsolete.length) {
     const {error:cleanupError} = await supabase.storage.from("social-media").remove([...new Set(obsolete)]);
     if (cleanupError) console.error("Old media cleanup failed", cleanupError);
