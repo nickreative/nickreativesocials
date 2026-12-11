@@ -48,7 +48,7 @@ export function createReportingPeriods(reports) {
   const audit = ordered.find(row => row.kind === "audit");
   const start = ordered.map(row => row.period_start).sort()[0];
   const end = ordered.at(-1)?.period_end;
-  if (!start || !end) return { periods: [], months: [] };
+  if (!start || !end) return { periods: [], months: [], quarters: [] };
 
   const units = [];
   const covered = new Set();
@@ -88,8 +88,13 @@ export function createReportingPeriods(reports) {
     const unique = new Map();
     for (const report of ordered) {
       const stats = report.data.metrics?.[platform];
-      if (Number.isFinite(stats?.followers) && stats.followerDate) {
-        snapshots.push({ platform, date: stats.followerDate, followers: stats.followers });
+      for (const [reading, periodEnd] of [[stats, report.period_end],
+        ...(report.data.months || []).map(month => [month.metrics?.[platform], month.end])]) {
+        if (!Number.isFinite(reading?.followers) || !reading.followerDate) continue;
+        const date = reading.followerDate;
+        // The next day's reading is an observation for the period that just closed.
+        const nextDay = iso(new Date(dateAt(periodEnd).getTime() + dayMillis));
+        snapshots.push({ platform, date, periodDate: date === nextDay ? periodEnd : date, followers: reading.followers });
       }
       for (const post of report.data.posts?.[platform] || []) {
         const key = post.url?.replace(/[?&](fbclid|igsh)=[^&#]+/g, "").replace(/\/$/, "") ||
@@ -104,28 +109,43 @@ export function createReportingPeriods(reports) {
   }
   snapshots.sort((a, b) => a.date.localeCompare(b.date));
 
+  function calendarPeriod(kind, first, last, label, sourceUnits) {
+    const periodUnits = sourceUnits.filter(unit => unit.start >= first && unit.end <= last);
+    const knownDates = periodUnits.flatMap(unit => daysBetween(unit.start, unit.end)).sort();
+    const through = knownDates.at(-1);
+    const complete = knownDates.length === daysBetween(first, last).length;
+    const continuous = through && knownDates.length === daysBetween(first, through).length;
+    const periodSnapshots = snapshots.filter(item => item.periodDate >= first && item.periodDate <= through);
+    const flags = [];
+    if (!complete && through) flags.push("Data through " + longDate.format(dateAt(through)) + ".");
+    if (!continuous) flags.push(through ? "Some dates have no allocatable data." : "No figures are available for this period.");
+    if (unsplit.some(unit => unit.start <= last && unit.end >= first && !periodUnits.includes(unit))) {
+      flags.push("A report crossing this period’s boundary is included only in a wider period.");
+    }
+    return {
+      kind, start: first, end: last < end ? last : end, complete,
+      label: label + (complete ? "" : continuous && last > end ? " (to date)" : " (partial)"),
+      data: { metrics: aggregate(periodUnits, periodSnapshots), posts },
+      note: flags.join(" ")
+    };
+  }
+
   const monthKeys = [...new Set(daysBetween(start, end).map(date => date.slice(0, 7)))];
   const months = monthKeys.map(key => {
     const first = key + "-01";
-    const last = monthEnd(key);
-    const monthUnits = units.filter(unit => unit.start >= first && unit.end <= last);
-    const knownDates = monthUnits.flatMap(unit => daysBetween(unit.start, unit.end));
-    const datesWithData = new Set(knownDates);
-    const through = knownDates.sort().at(-1) || first;
-    const complete = datesWithData.size === daysBetween(first, last).length;
-    const continuous = datesWithData.size === daysBetween(first, through).length && datesWithData.has(first);
-    const followerCutoff = iso(new Date(dateAt(through).getTime() + dayMillis));
-    const monthSnapshots = snapshots.filter(item => item.date >= first && item.date <= followerCutoff);
-    const flags = [];
-    if (!complete && knownDates.length) flags.push("Data through " + longDate.format(dateAt(through)) + ".");
-    if (!continuous) flags.push(knownDates.length ? "Some dates have no allocatable data." : "No figures are available for this month yet.");
-    if (unsplit.some(unit => unit.start <= last && unit.end >= first)) flags.push("A cross-month report without daily figures is included only in the full period.");
-    return {
-      kind: "month", start: first, end: last < end ? last : end,
-      label: monthName.format(dateAt(first)) + (complete ? "" : continuous ? " (to date)" : " (partial)"),
-      data: { metrics: aggregate(monthUnits, monthSnapshots), posts },
-      note: flags.join(" ")
-    };
+    return calendarPeriod("month", first, monthEnd(key), monthName.format(dateAt(first)), units);
+  });
+  const quarterStarts = new Set(monthKeys.map(key => {
+    const date = dateAt(key + "-01");
+    return iso(new Date(Date.UTC(date.getUTCFullYear(), Math.floor(date.getUTCMonth() / 3) * 3, 1)));
+  }));
+  const quarterUnits = [...units, ...unsplit];
+  const quarters = [...quarterStarts].map(first => {
+    const date = dateAt(first);
+    const year = date.getUTCFullYear();
+    const month = date.getUTCMonth();
+    return calendarPeriod("quarter", first, iso(new Date(Date.UTC(year, month + 3, 0))),
+      "Q" + (month / 3 + 1) + " " + year, quarterUnits);
   });
 
   const full = {
@@ -133,5 +153,5 @@ export function createReportingPeriods(reports) {
     data: { metrics: aggregate([...units, ...unsplit], snapshots), posts },
     note: covered.size < daysBetween(start, end).length ? "Some dates have no reported data." : ""
   };
-  return { periods: [full, ...[...months].reverse()], months };
+  return { periods: [full, ...[...months].reverse()], months, quarters };
 }

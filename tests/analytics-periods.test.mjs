@@ -46,5 +46,34 @@ test("keeps cross-month totals in the full period when daily splits are missing"
   })]);
   assert.equal(periods[0].data.metrics.Facebook.views, 70);
   assert.equal(periods[1].data.metrics.Facebook.views, undefined);
-  assert.match(periods[2].note, /only in the full period/);
+  assert.match(periods[2].note, /only in a wider period/);
+});
+
+test("uses the latest closing snapshot for a quarter without carrying it into the next month", () => {
+  const { periods, quarters } = createReportingPeriods([
+    row("audit", "2026-07-01", "2026-09-30", {
+      months: [
+        { start: "2026-07-01", end: "2026-07-31", metrics: stats(100) },
+        { start: "2026-08-01", end: "2026-08-31", metrics: stats(200) },
+        { start: "2026-09-01", end: "2026-09-30", metrics: stats(300) }
+      ],
+      metrics: { Facebook: { followers: 100, followerDate: "2026-10-01" } }
+    }),
+    row("weekly", "2026-10-01", "2026-10-07", { metrics: stats(70) })
+  ]);
+  assert.deepEqual(quarters.map(period => period.label), ["Q3 2026", "Q4 2026 (to date)"]);
+  assert.deepEqual(quarters.map(period => period.data.metrics.Facebook.views), [600, 70]);
+  assert.equal(quarters[0].data.metrics.Facebook.followers, 100);
+  assert.equal(quarters[0].data.metrics.Facebook.followerDate, "2026-10-01");
+  assert.equal(periods[1].data.metrics.Facebook.followers, undefined);
+});
+
+test("includes unsplit weeks only in quarters that contain the entire week", () => {
+  const { quarters, months, periods } = createReportingPeriods([
+    row("weekly", "2026-07-29", "2026-08-04", { metrics: stats(70) }),
+    row("weekly", "2026-09-28", "2026-10-04", { metrics: stats(140) })
+  ]);
+  assert.equal(periods[0].data.metrics.Facebook.views, 210);
+  assert.deepEqual(quarters.map(period => period.data.metrics.Facebook.views), [70, undefined]);
+  assert.ok(months.every(period => period.data.metrics.Facebook.views === undefined));
 });

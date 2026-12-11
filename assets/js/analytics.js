@@ -1,12 +1,19 @@
 import { createReportingPeriods, dateRange, platforms } from "./analytics-periods.js";
 
 const count = new Intl.NumberFormat("en-AU");
+const signedCount = new Intl.NumberFormat("en-AU", { signDisplay: "exceptZero" });
+const signedRate = new Intl.NumberFormat("en-AU", { signDisplay: "exceptZero", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const shortDate = new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
 const shortMonth = new Intl.DateTimeFormat("en-AU", { month: "short", year: "2-digit", timeZone: "UTC" });
+const metrics = [
+  ["views", "Views"], ["organicViews", "Organic views"], ["engagement", "Engagement"],
+  ["rate", "Engagement rate"], ["followers", "Followers"], ["follows", "Reported new follows"]
+];
 const asDate = value => new Date(value + "T00:00:00Z");
 const number = value => Number.isFinite(value) ? count.format(value) : "—";
 const percentage = value => Number.isFinite(value) ? value.toFixed(2) + "%" : "—";
 const rate = stats => stats?.views > 0 && Number.isFinite(stats.engagement) ? 100 * stats.engagement / stats.views : null;
+const snapshotNote = stats => stats?.followerDate ? "Snapshot " + shortDate.format(asDate(stats.followerDate)) : "";
 
 function element(tag, className, content) {
   const node = document.createElement(tag);
@@ -62,8 +69,12 @@ function postCard(post, platform) {
   return card;
 }
 
-function trendValue(stats, metric) {
+function metricValue(stats, metric) {
   return metric === "rate" ? rate(stats) : stats?.[metric];
+}
+
+function formatMetric(key, value) {
+  return key === "rate" ? percentage(value) : number(value);
 }
 
 function drawTrend(canvas, rows, visible, metric) {
@@ -76,12 +87,10 @@ function drawTrend(canvas, rows, visible, metric) {
   const context = canvas.getContext("2d");
   context.scale(scale, scale);
   const left = 46, right = width - 16, top = 14, bottom = height - 29;
-  const max = Math.max(0, ...rows.flatMap(row => visible.map(platform => trendValue(row.metrics[platform], metric))).filter(Number.isFinite));
+  const max = Math.max(0, ...rows.flatMap(row => visible.map(platform => metricValue(row.metrics[platform], metric))).filter(Number.isFinite));
   const step = max ? 10 ** Math.floor(Math.log10(max)) : 1;
   const ceiling = Math.ceil((max || 1) / step) * step;
-  const first = asDate(rows[0].date).getTime();
-  const last = asDate(rows.at(-1).date).getTime();
-  const x = index => last === first ? (left + right) / 2 : left + (right - left) * (asDate(rows[index].date).getTime() - first) / (last - first);
+  const x = index => left + (right - left) * (index + 0.5) / rows.length;
   const y = value => bottom - (bottom - top) * value / ceiling;
   const compact = new Intl.NumberFormat("en-AU", { notation: "compact", maximumFractionDigits: 1 });
   context.font = "12px Helvetica, Arial, sans-serif";
@@ -102,13 +111,13 @@ function drawTrend(canvas, rows, visible, metric) {
     context.lineWidth = 2;
     let previous = null;
     rows.forEach((row, index) => {
-      const value = trendValue(row.metrics[platform], metric);
+      const value = metricValue(row.metrics[platform], metric);
       if (!Number.isFinite(value)) {
         previous = null;
         return;
       }
       const point = [x(index), y(value)];
-      if (previous && asDate(row.date) - asDate(rows[index - 1].date) <= 31 * 86400000) {
+      if (previous) {
         context.beginPath();
         context.moveTo(...previous);
         context.lineTo(...point);
@@ -162,9 +171,29 @@ export function createClientAnalytics({ supabase, client }) {
           <label>Metric<select data-metric></select></label>
         </div>
         <div class="analytics-legend" data-legend></div>
-        <canvas class="analytics-chart" aria-hidden="true"></canvas>
+        <div class="analytics-chart-frame" data-chart-frame>
+          <canvas class="analytics-chart" aria-hidden="true"></canvas>
+          <div class="analytics-chart-months" role="group" aria-label="Select a month on the chart" data-chart-months></div>
+        </div>
         <p class="analytics-meta" data-empty-trend hidden>No figures are available for this metric.</p>
         <details class="analytics-trend-data"><summary>View trend data</summary><div data-trend-table></div></details>
+        <div class="analytics-month-detail" aria-labelledby="analytics-month-title">
+          <h4 id="analytics-month-title" aria-live="polite"></h4>
+          <p class="analytics-meta" data-month-note></p>
+          <div class="analytics-metrics" data-month-metrics></div>
+        </div>
+      </section>
+      <section class="analytics-section" aria-labelledby="analytics-comparison-title">
+        <div class="analytics-section-heading">
+          <h3 id="analytics-comparison-title">Compare periods</h3>
+          <div class="analytics-filters">
+            <label>Compare by<select data-compare-by><option value="month">Month</option><option value="quarter">Quarter</option></select></label>
+            <label>Baseline<select data-baseline></select></label>
+            <label>Compare with<select data-target-period></select></label>
+          </div>
+        </div>
+        <p class="analytics-meta analytics-method" data-comparison-note aria-live="polite"></p>
+        <div class="analytics-comparison-grid" data-comparison></div>
       </section>
     </div>`;
   const find = selector => panel.querySelector(selector);
@@ -172,11 +201,16 @@ export function createClientAnalytics({ supabase, client }) {
   const filter = find("[data-platform]");
   const sort = find("[data-sort]");
   const metric = find("[data-metric]");
+  const compareBy = find("[data-compare-by]");
+  const baseline = find("[data-baseline]");
+  const target = find("[data-target-period]");
   const canvas = find("canvas");
   const status = find(".analytics-status");
   const retry = find(".analytics-retry");
   let timeline = [];
   let periods = [];
+  let quarters = [];
+  let detailMonth;
   let loading = false;
   let loaded = false;
   let chart;
@@ -203,17 +237,17 @@ export function createClientAnalytics({ supabase, client }) {
     }
   }
 
-  function renderMetrics(selection, visible) {
-    const group = find("[data-metrics]");
+  function renderMetrics(group, selection, visible, expanded = false) {
     group.replaceChildren();
     for (const platform of visible) {
       const stats = selection.data.metrics?.[platform] || {};
-      const followersNote = stats.followerDate ? "Snapshot " + shortDate.format(asDate(stats.followerDate)) : "";
-      const items = [
+      const items = expanded ? metrics.map(([key, label]) => [
+        label, formatMetric(key, metricValue(stats, key)), key === "followers" ? snapshotNote(stats) : ""
+      ]) : [
         ["Views", number(stats.views), Number.isFinite(stats.organicViews) ? number(stats.organicViews) + " organic" : ""],
         ["Engagement", number(stats.engagement), ""],
         ["Engagement rate", percentage(rate(stats)), "Interactions ÷ views"],
-        ["Followers", number(stats.followers), [followersNote, Number.isFinite(stats.follows) ? number(stats.follows) + " reported new follows" : ""].filter(Boolean).join(" · ")]
+        ["Followers", number(stats.followers), [snapshotNote(stats), Number.isFinite(stats.follows) ? number(stats.follows) + " reported new follows" : ""].filter(Boolean).join(" · ")]
       ];
       const block = element("div", "analytics-metric-block");
       const values = element("dl", "analytics-kpis");
@@ -226,51 +260,143 @@ export function createClientAnalytics({ supabase, client }) {
       block.append(element("h4", "analytics-platform", platform), values);
       group.append(block);
     }
-    find("[data-method]").textContent = [selection.note,
-      "Meta Business Suite account views include paid and organic activity. Followers are dated snapshots. A dash indicates an unavailable figure."].filter(Boolean).join(" ");
+  }
+
+  function selectTrendMonth(month, visible) {
+    detailMonth = month;
+    find("#analytics-month-title").textContent = month.label;
+    find("[data-month-note]").textContent = month.note;
+    renderMetrics(find("[data-month-metrics]"), month, visible, true);
+    for (const button of panel.querySelectorAll("[data-month-button]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.monthButton === month.start));
+    }
   }
 
   function renderTrend(selection, visible) {
-    const options = [["views", "Views"], ["engagement", "Engagement"], ["rate", "Engagement rate"]];
-    options.push(["organicViews", "Organic views"], ["followers", "Follower snapshots"], ["follows", "Reported new follows"]);
-    const previousMetric = metric.value;
-    metric.replaceChildren(...options.map(([key, label]) => new Option(label, key)));
-    if (options.some(([key]) => key === previousMetric)) metric.value = previousMetric;
     const rows = timeline.filter(month => month.start <= selection.end).map(month => ({
-      date: month.start, label: shortMonth.format(asDate(month.start)), metrics: month.data.metrics
+      month, label: shortMonth.format(asDate(month.start)), metrics: month.data.metrics
     }));
-    find("[data-trend-note]").textContent = "Calendar-month totals through the selected period. Partial months include available data only.";
+    find("[data-trend-note]").textContent = "Select a month on the chart or in the trend data to see its metrics.";
     find("[data-legend]").replaceChildren(...visible.map(platform => element("span", "analytics-series analytics-series-" + platform.toLowerCase(), platform)));
-    const hasValues = rows.some(row => visible.some(platform => Number.isFinite(trendValue(row.metrics[platform], metric.value))));
-    canvas.hidden = !hasValues;
+    const hasValues = rows.some(row => visible.some(platform => Number.isFinite(metricValue(row.metrics[platform], metric.value))));
+    find("[data-chart-frame]").hidden = !hasValues;
     find("[data-empty-trend]").hidden = hasValues;
-    find(".analytics-trend-data").hidden = !hasValues;
-    chart = { rows, visible, metric: metric.value };
-    if (hasValues) drawTrend(canvas, rows, visible, metric.value);
+    chart = hasValues ? { rows, visible, metric: metric.value } : null;
+    redrawTrend();
+    function monthButton(month, className, text) {
+      const button = element("button", className, text);
+      button.type = "button";
+      button.dataset.monthButton = month.start;
+      button.setAttribute("aria-label", "Show metrics for " + month.label);
+      button.title = month.label;
+      button.onclick = () => selectTrendMonth(month, visible);
+      return button;
+    }
+    find("[data-chart-months]").replaceChildren(...rows.map(({ month }) => monthButton(month, "analytics-chart-month")));
     const table = element("table");
     const head = table.createTHead().insertRow();
     for (const label of ["Period", ...visible]) head.append(element("th", null, label));
     const body = table.createTBody();
     for (const row of rows) {
       const tr = body.insertRow();
-      tr.append(element("th", null, row.label));
-      for (const platform of visible) tr.insertCell().textContent = (metric.value === "rate" ? percentage : number)(trendValue(row.metrics[platform], metric.value));
+      const monthHeader = element("th");
+      monthHeader.scope = "row";
+      monthHeader.append(monthButton(row.month, "analytics-table-month", row.month.label));
+      tr.append(monthHeader);
+      for (const platform of visible) tr.insertCell().textContent = formatMetric(metric.value, metricValue(row.metrics[platform], metric.value));
     }
     find("[data-trend-table]").replaceChildren(table);
+    const month = rows.find(row => row.month === detailMonth)?.month || rows.at(-1)?.month;
+    if (month) selectTrendMonth(month, visible);
   }
+
+  function redrawTrend() {
+    if (chart && !panel.hidden) drawTrend(canvas, chart.rows, chart.visible, chart.metric);
+  }
+
+  const comparisonPeriods = () => compareBy.value === "quarter" ? quarters : timeline;
+
+  function setComparisonPeriods() {
+    const choices = [...comparisonPeriods()].reverse();
+    for (const select of [baseline, target]) {
+      select.replaceChildren(...choices.map(item => new Option(item.label, item.start)));
+      select.disabled = choices.length < 2;
+    }
+    baseline.selectedIndex = choices.length > 1 ? 1 : 0;
+  }
+
+  function renderComparison(visible) {
+    const choices = comparisonPeriods();
+    const earlier = choices.find(item => item.start === baseline.value);
+    const later = choices.find(item => item.start === target.value);
+    const group = find("[data-comparison]");
+    const note = find("[data-comparison-note]");
+    group.replaceChildren();
+    if (choices.length < 2 || earlier === later) {
+      note.textContent = choices.length < 2 ? "Two reporting periods are needed for comparison." : "Choose two different periods to compare.";
+      return;
+    }
+    const coverage = [earlier, later].filter(item => !item.complete).map(item => item.label + ". " + item.note);
+    note.textContent = [...coverage, "Change is the comparison period minus the baseline. Engagement rate changes are shown in percentage points."].join(" ");
+    for (const platform of visible) {
+      const table = element("table");
+      const headings = table.createTHead().insertRow();
+      for (const text of ["Metric", earlier.label, later.label, "Change"]) {
+        const header = element("th", null, text);
+        header.scope = "col";
+        headings.append(header);
+      }
+      const before = earlier.data.metrics[platform];
+      const after = later.data.metrics[platform];
+      const body = table.createTBody();
+      for (const [key, label] of metrics) {
+        const row = body.insertRow();
+        const header = element("th", null, label);
+        header.scope = "row";
+        row.append(header);
+        const values = [before, after].map(stats => {
+          const value = metricValue(stats, key);
+          const cell = row.insertCell();
+          cell.textContent = formatMetric(key, value);
+          if (key === "followers" && stats?.followerDate) cell.append(element("small", "analytics-meta", snapshotNote(stats)));
+          return value;
+        });
+        const [base, compared] = values;
+        const delta = compared - base;
+        row.insertCell().textContent = values.every(Number.isFinite) ?
+          (key === "rate" ? signedRate.format(delta) + " pp" : signedCount.format(delta)) : "—";
+      }
+      const block = element("div", "analytics-comparison-block");
+      const title = element("h4", "analytics-platform", platform);
+      title.id = "analytics-comparison-" + platform.toLowerCase();
+      table.setAttribute("aria-labelledby", title.id);
+      const scroll = element("div", "analytics-comparison-scroll");
+      scroll.tabIndex = 0;
+      scroll.setAttribute("role", "region");
+      scroll.setAttribute("aria-label", platform + " comparison table");
+      scroll.append(table);
+      block.append(title, scroll);
+      group.append(block);
+    }
+  }
+
+  const visiblePlatforms = () => filter.selectedIndex === 0 ? platforms : [filter.value];
 
   function render() {
     const selection = periods[Number(period.value)];
     if (!selection) return;
-    const visible = filter.selectedIndex === 0 ? platforms : [filter.value];
+    const visible = visiblePlatforms();
     renderPosts(selection, visible);
-    renderMetrics(selection, visible);
+    renderMetrics(find("[data-metrics]"), selection, visible);
+    find("[data-method]").textContent = [selection.note,
+      "Meta Business Suite account views include paid and organic activity. Followers are dated snapshots. A dash indicates an unavailable figure."].filter(Boolean).join(" ");
     renderTrend(selection, visible);
+    renderComparison(visible);
   }
 
   async function load() {
     if (loading || loaded) {
-      if (loaded && chart) drawTrend(canvas, chart.rows, chart.visible, chart.metric);
+      redrawTrend();
       return;
     }
     loading = true;
@@ -284,6 +410,7 @@ export function createClientAnalytics({ supabase, client }) {
       const reports = createReportingPeriods(data || []);
       periods = reports.periods;
       timeline = reports.months;
+      quarters = reports.quarters;
       if (!periods.length) {
         status.textContent = "No analytics reports are available yet.";
         retry.hidden = false;
@@ -293,6 +420,7 @@ export function createClientAnalytics({ supabase, client }) {
       period.replaceChildren(...periods.map((item, index) => new Option(item.label, String(index))));
       period.selectedIndex = timeline.length ? 1 : 0;
       period.disabled = false;
+      setComparisonPeriods();
       find("[data-dashboard]").hidden = false;
       render();
       status.hidden = true;
@@ -307,10 +435,18 @@ export function createClientAnalytics({ supabase, client }) {
       loading = false;
     }
   }
-  period.onchange = filter.onchange = sort.onchange = metric.onchange = render;
+  metric.replaceChildren(...metrics.map(([key, label]) => new Option(label, key)));
+  period.onchange = () => {
+    detailMonth = null;
+    render();
+  };
+  filter.onchange = sort.onchange = metric.onchange = render;
+  compareBy.onchange = () => {
+    setComparisonPeriods();
+    renderComparison(visiblePlatforms());
+  };
+  baseline.onchange = target.onchange = () => renderComparison(visiblePlatforms());
   retry.onclick = load;
-  new ResizeObserver(() => {
-    if (chart && !canvas.hidden && !panel.hidden) drawTrend(canvas, chart.rows, chart.visible, chart.metric);
-  }).observe(canvas);
+  new ResizeObserver(redrawTrend).observe(canvas);
   return { panel, load };
 }
