@@ -13,6 +13,9 @@ let feedRequest = 0;
 let viewerRequest = 0;
 let activePost;
 let activeSlide = 0;
+let gridControls;
+let gridBusy = false;
+let feedBusy = false;
 
 const grid = get('grid');
 const viewer = get('viewer');
@@ -44,9 +47,12 @@ async function openPost(post) {
   activePost = post;
   activeSlide = 0;
   get('post-title').textContent = post.title;
-  get('post-kind').textContent = kindNames[post.kind] + (post.published ? '' : ' · Draft');
+  const state = post.trashed_at ? ' · In Trash' : post.published ? '' : ' · Draft';
+  const reference = post.reference ? ' · Reference photos' : '';
+  get('post-kind').textContent = kindNames[post.kind] + reference + state;
   get('post-caption').textContent = post.caption;
-  get('edit-post').hidden = !admin;
+  get('edit-post').hidden = !admin || Boolean(post.trashed_at);
+  get('remove-slide').hidden = !admin || Boolean(post.trashed_at) || post.kind !== 'carousel';
   viewer.showModal();
   await showSlide();
 }
@@ -112,7 +118,7 @@ get('download').onclick = downloadAsset;
 viewer.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || event.target instanceof HTMLVideoElement) return;
   const button = { ArrowLeft: get('previous'), ArrowRight: get('next') }[event.key];
-  if (!button || button.disabled) return;
+  if (!button || button.disabled || button.closest('[hidden]')) return;
   event.preventDefault();
   button.click();
 });
@@ -129,8 +135,9 @@ const videoPreviews = new IntersectionObserver((entries, observer) => {
 function renderTile(post, url) {
   const tile = document.createElement('button');
   tile.className = 'tile';
+  const reference = post.reference ? ' · Reference photos' : '';
   tile.type = 'button';
-  tile.setAttribute('aria-label', `${post.title} · ${kindNames[post.kind]}${post.published ? '' : ' · Draft'}`);
+  tile.setAttribute('aria-label', `${post.title} · ${kindNames[post.kind]}${reference}${post.published ? '' : ' · Draft'}`);
   tile.onclick = () => openPost(post);
   if (url && !post.cover_path && post.media[0].kind === 'video') {
     tile.dataset.preview = url;
@@ -142,24 +149,95 @@ function renderTile(post, url) {
   title.className = 'tile-title';
   title.textContent = post.title;
   tile.append(title);
+  if (post.reference) {
+    const badge = document.createElement('span');
+    badge.className = 'tile-reference';
+    badge.textContent = 'Reference photos';
+    tile.append(badge);
+  }
   if (post.kind !== 'photo') {
     const format = document.createElement('span');
     format.className = 'tile-type';
     format.textContent = post.kind === 'carousel' ? `Carousel · ${post.media.length}` : '▶ Reel';
     tile.append(format);
   }
-  if (!post.published) {
+  if (!post.published && !post.trashed_at) {
     const draft = document.createElement('span');
     draft.className = 'draft';
     draft.textContent = 'Draft';
     tile.append(draft);
   }
-  return tile;
+  return gridControls ? gridControls.wrap(post, tile, filter === 'all') : tile;
+}
+
+function gridOrder() {
+  return [...grid.querySelectorAll('.grid-entry')].map((entry) => entry.dataset.post);
+}
+
+async function refreshGrid() {
+  const previousCount = postCount;
+  await loadFeed();
+  for (let loaded = postCount; loaded < previousCount && !get('more').hidden;) {
+    await loadFeed(false);
+    if (postCount === loaded) break;
+    loaded = postCount;
+  }
+}
+
+async function updateGrid(action) {
+  if (gridBusy || feedBusy) return;
+  gridBusy = true;
+  message(get('grid-status'), 'Saving changes…');
+  try {
+    const notice = await action();
+    await refreshGrid();
+    message(get('grid-status'), notice);
+  } catch (error) {
+    await refreshGrid();
+    message(get('grid-status'), error.message || 'The grid could not be changed. Try again.');
+  } finally {
+    gridBusy = false;
+  }
+}
+
+async function movePost(source, destination, focus) {
+  if (filter !== 'all') return;
+  const current = gridOrder();
+  const from = current.indexOf(source);
+  const to = current.indexOf(destination);
+  if (from === -1 || to === -1 || from === to) return;
+  const desired = [...current];
+  desired.splice(to, 0, ...desired.splice(from, 1));
+  await updateGrid(async () => {
+    const { error } = await supabase.rpc('reorder_content_library_posts', {
+      target_library: librarySlug, current_order: current, desired_order: desired
+    });
+    if (error) throw error;
+    return 'Grid order saved.';
+  });
+  if (focus) {
+    const moved = grid.querySelector(`[data-post="${CSS.escape(source)}"]`);
+    (moved?.querySelector(`.move-${focus}:not(:disabled)`) ?? moved?.querySelector('.tile'))?.focus();
+  }
+}
+
+function changeTrash(post) {
+  const restoring = Boolean(post.trashed_at);
+  return updateGrid(async () => {
+    const { data, error } = await supabase.from('content_library_posts')
+      .update({ trashed_at: restoring ? null : new Date().toISOString(), published: false })
+      .eq('id', post.id).eq('library_slug', librarySlug).eq('updated_at', post.updated_at)
+      .select('id').maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error('This post changed in another tab. The grid has been refreshed.');
+    return restoring ? 'Post restored as a draft.' : 'Post moved to Trash. You can restore it from the Trash tab.';
+  });
 }
 
 async function loadFeed(reset = true) {
   const request = ++feedRequest;
   const more = get('more');
+  feedBusy = true;
   more.disabled = true;
   if (reset) {
     videoPreviews.disconnect();
@@ -173,7 +251,8 @@ async function loadFeed(reset = true) {
     let query = supabase.from('content_library_posts').select()
       .eq('library_slug', librarySlug)
       .order('position').order('updated_at', { ascending: false }).order('id');
-    if (filter !== 'all') query = query.eq('kind', filter);
+    query = filter === 'trash' ? query.not('trashed_at', 'is', null) : query.is('trashed_at', null);
+    if (filter !== 'all' && filter !== 'trash') query = query.eq('kind', filter);
     if (lastPost) {
       const { position, updated_at: updated, id } = lastPost;
       query = query.or(`position.gt.${position},and(position.eq.${position},updated_at.lt.${updated}),and(position.eq.${position},updated_at.eq.${updated},id.gt.${id})`);
@@ -188,10 +267,15 @@ async function loadFeed(reset = true) {
     grid.append(...posts.map((post, i) => renderTile(post, urls.get(paths[i]))));
     if (posts.length) lastPost = posts.at(-1);
     postCount += posts.length;
+    gridControls?.updateButtons();
+    get('sort-hint').hidden = !admin || filter !== 'all' || postCount < 2;
     get('count').textContent = postCount ? `${postCount} ${postCount === 1 ? 'post' : 'posts'}` : '';
     more.hidden = data.length <= pageSize;
     message(get('feed-status'), signed.error ? 'Some previews are unavailable. Open a post to try loading its assets.' :
-      postCount ? '' : filter === 'all' ? 'This library is ready for its first posts.' : 'There are no posts in this format yet.');
+      postCount ? '' : {
+        all: 'This library is ready for its first posts.',
+        trash: 'Trash is empty.'
+      }[filter] ?? 'There are no posts in this format yet.');
   } catch {
     if (request === feedRequest) {
       message(get('feed-status'), 'The feed couldn’t load. Select Retry to try again.');
@@ -200,15 +284,19 @@ async function loadFeed(reset = true) {
       return;
     }
   } finally {
-    if (request === feedRequest) more.disabled = false;
+    if (request === feedRequest) {
+      more.disabled = false;
+      feedBusy = false;
+    }
   }
   if (request === feedRequest) more.textContent = 'Load more posts';
 }
 
-get('more').onclick = () => loadFeed(false);
+get('more').onclick = () => { if (!gridBusy) void loadFeed(false); };
 get('filters').onclick = (event) => {
   const button = event.target.closest('[data-filter]');
-  if (!button || button.dataset.filter === filter) return;
+  if (!button || button.dataset.filter === filter || gridBusy) return;
+  message(get('grid-status'), '');
   filter = button.dataset.filter;
   for (const option of get('filters').querySelectorAll('button')) option.setAttribute('aria-pressed', String(option === button));
   void loadFeed();
@@ -252,7 +340,11 @@ async function start() {
   get('mark').textContent = library.name[0];
   get('sign-out').hidden = false;
   if (admin) {
-    const { setupEditor } = await import('/assets/js/library-editor.js');
+    const [{ setupEditor }, { createGridControls }] = await Promise.all([
+      import('/assets/js/library-editor.js'), import('/assets/js/library-grid.js')
+    ]);
+    gridControls = createGridControls({ grid, readOrder: gridOrder, movePost, changeTrash });
+    get('filters').querySelector('[data-filter="trash"]').hidden = false;
     const openEditor = setupEditor({ supabase, bucket, librarySlug, reload: loadFeed });
     get('studio').hidden = false;
     get('new-post').hidden = false;
@@ -260,6 +352,10 @@ async function start() {
     get('edit-post').onclick = () => {
       viewer.close();
       openEditor(activePost);
+    };
+    get('remove-slide').onclick = () => {
+      viewer.close();
+      openEditor(activePost, activeSlide);
     };
   }
   get('library').hidden = false;

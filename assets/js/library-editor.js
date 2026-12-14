@@ -140,7 +140,7 @@ export function setupEditor({ supabase, bucket, librarySlug, reload }) {
     const payload = {
       id: post.id, library_slug: librarySlug, title, kind,
       caption: fields.caption.value.trim(), position: Number(fields.position.value),
-      published: fields.published.checked,
+      published: fields.published.checked, reference: fields.reference.checked,
       media: selected.map(({ name, kind: mediaKind, path }) => ({ name, kind: mediaKind, path })),
       cover_path: cover?.path ?? null
     };
@@ -180,7 +180,7 @@ export function setupEditor({ supabase, bucket, librarySlug, reload }) {
     if (unused.length) void bucket.remove(unused);
   });
 
-  return (existing) => {
+  return (existing, removeIndex = null) => {
     form.reset();
     status.textContent = '';
     post = existing ?? { id: crypto.randomUUID(), media: [] };
@@ -190,7 +190,13 @@ export function setupEditor({ supabase, bucket, librarySlug, reload }) {
     fields.kind.value = post.kind ?? 'photo';
     fields.position.value = post.position ?? 0;
     fields.published.checked = post.published ?? false;
+    fields.reference.checked = post.reference ?? false;
     selected = [...post.media];
+    if (removeIndex !== null) {
+      selected.splice(removeIndex, 1);
+      if (selected.length === 1) fields.kind.value = selected[0].kind === 'video' ? 'reel' : 'photo';
+      status.textContent = 'Slide removed from selection. Save post to apply.';
+    }
     cover = post.cover_path ? { path: post.cover_path, name: 'Current cover' } : null;
     renderSelection();
     dialog.showModal();
