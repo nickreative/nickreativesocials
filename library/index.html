@@ -26,71 +26,73 @@
         <div class="profile">
           <span class="mark" id="mark" aria-hidden="true"></span>
           <div>
-            <p class="eyebrow">Social content library</p>
             <h1 id="brand"></h1>
-            <p class="intro">See how your content fits together. Open any post to preview and download the assets.</p>
+            <p id="profile-name"></p>
           </div>
         </div>
-        <button id="new-post" type="button" class="primary" hidden>Add post</button>
+        <div class="studio-actions">
+          <button id="publish-drafts" type="button" hidden>Publish drafts</button>
+          <button id="new-post" type="button" class="primary" hidden>Add posts</button>
+        </div>
       </header>
       <div class="feed-bar">
-        <div id="filters" class="filters" role="group" aria-label="Post format">
-          <button type="button" data-filter="all" aria-pressed="true">All posts</button>
-          <button type="button" data-filter="photo" aria-pressed="false">Photos</button>
-          <button type="button" data-filter="carousel" aria-pressed="false">Carousels</button>
-          <button type="button" data-filter="reel" aria-pressed="false">Reels</button>
-          <button type="button" data-filter="trash" aria-pressed="false" hidden>Trash</button>
-        </div>
+        <span class="eyebrow">Feed preview</span>
         <p id="count" aria-live="polite"></p>
       </div>
-      <p id="sort-hint" class="hint sort-hint" hidden>Drag a post by its handle or use the arrow buttons to move it in the grid.</p>
+      <p id="sort-hint" class="hint" hidden>Drag posts to rearrange the grid.</p>
       <p id="grid-status" class="notice" role="status" hidden></p>
       <p id="feed-status" class="notice" role="status" hidden></p>
       <div id="grid" class="grid"></div>
       <button id="more" type="button" hidden>Load more posts</button>
     </section>
   </main>
-  <dialog id="viewer" aria-labelledby="post-title">
+  <dialog id="viewer" aria-labelledby="viewer-profile">
     <header class="dialog-bar">
-      <span id="post-kind" class="eyebrow"></span>
+      <div>
+        <strong id="viewer-profile"></strong>
+        <span id="post-kind"></span>
+      </div>
       <form method="dialog"><button type="submit" aria-label="Close post">Close</button></form>
     </header>
-    <div class="post-layout">
-      <div class="stage">
-        <div id="post-media"></div>
-        <div class="slide-controls" id="slide-controls" hidden>
-          <button type="button" id="previous" aria-label="Previous slide">‹</button>
-          <span id="slide-index" aria-live="polite"></span>
-          <button type="button" id="next" aria-label="Next slide">›</button>
-        </div>
+    <div id="post-media" class="stage"></div>
+    <footer class="viewer-footer">
+      <div class="slide-controls" id="slide-controls" hidden>
+        <button type="button" id="previous" aria-label="Previous slide">‹</button>
+        <span id="slide-index" aria-live="polite"></span>
+        <button type="button" id="next" aria-label="Next slide">›</button>
       </div>
-      <div class="post-copy">
-        <h2 id="post-title"></h2>
-        <p id="post-caption"></p>
-        <p id="post-error" role="status"></p>
-        <button type="button" id="download" class="primary">Download asset</button>
-        <button type="button" id="edit-post" hidden>Edit post</button>
-        <button type="button" id="remove-slide" hidden>Remove this slide</button>
+      <div id="viewer-actions" class="viewer-actions" hidden>
+        <button type="button" id="edit-post">Edit post</button>
+        <button type="button" id="remove-slide">Remove this slide</button>
       </div>
-    </div>
+    </footer>
+  </dialog>
+  <dialog id="bulk" aria-labelledby="bulk-heading">
+    <header class="dialog-bar">
+      <h2 id="bulk-heading">Add posts</h2>
+      <button type="button" id="close-bulk">Close</button>
+    </header>
+    <form id="bulk-form">
+      <fieldset id="bulk-fields">
+        <label>Photos and reels <small>One post per file</small><input id="bulk-media" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" multiple></label>
+        <label>Carousel slides <small>Grouped into a single post</small><input id="bulk-carousel" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" multiple></label>
+        <label>Reference photos <small>One labelled post per file</small><input id="bulk-reference" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+        <label class="check"><input type="checkbox" name="published">Show in client library</label>
+      </fieldset>
+      <p id="bulk-status" role="status"></p>
+      <button type="submit" id="save-bulk" class="primary">Upload posts</button>
+    </form>
   </dialog>
   <dialog id="editor" aria-labelledby="editor-heading">
     <header class="dialog-bar">
-      <h2 id="editor-heading">Add post</h2>
+      <h2 id="editor-heading">Edit post</h2>
       <button type="button" id="close-editor">Close</button>
     </header>
     <form id="post-form">
       <fieldset id="editor-fields">
-        <label>Title<input name="title" required maxlength="120"></label>
-        <div class="form-row">
-          <label>Format<select name="kind"><option value="photo">Photo</option><option value="carousel">Carousel</option><option value="reel">Reel</option></select></label>
-          <label>Feed position <small>Lower numbers appear first</small><input name="position" type="number" min="0" max="2147483647" value="0" required></label>
-        </div>
-        <label>Caption <small>Optional</small><textarea name="caption" rows="4" maxlength="2200"></textarea></label>
         <label>Add media<input id="pick-media" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" multiple></label>
-        <p class="hint">JPEG, PNG, WebP, MP4 or WebM. Upload carousel slides in viewing order or rearrange them below.</p>
         <ol id="selected-media"></ol>
-        <label>Grid cover <small>Optional image for reels or other posts</small><input id="pick-cover" type="file" accept="image/jpeg,image/png,image/webp"></label>
+        <label>Grid cover <small>Optional</small><input id="pick-cover" type="file" accept="image/jpeg,image/png,image/webp"></label>
         <div id="selected-cover"></div>
         <label class="check"><input type="checkbox" name="reference">Reference photos</label>
         <label class="check"><input type="checkbox" name="published">Show in client library</label>

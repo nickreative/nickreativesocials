@@ -42,10 +42,10 @@ Tests: tests/calendar-seasons.test.mjs and rollback-only supabase/tests/calendar
 
 # Client content libraries
 
-The content library uses the same project as the portfolio and CMS. Quest Hotels is seeded as `quest-hotels`. Studio users open **Content library** from the admin portal to add posts, order carousel slides and set feed positions. Lower positions appear first. Posts start as drafts and become visible to Quest when **Show in client library** is selected.
+The content library uses the same project as the portfolio and CMS. Quest Hotels is seeded as `quest-hotels`. Studio users open **Content library** from the admin portal. Add photos and reels in a batch, or group two to twenty files as a carousel. The form derives internal post names from file names. Studio users can drag tiles to set the feed order, delete a post from its tile, or undo the latest deletion. Posts start as drafts and become visible to Quest when the studio publishes them.
 
 Provision individual Supabase Auth accounts through trusted administrative tooling. Assign `{"role":"library_viewer","client":"quest-hotels"}` in protected `app_metadata`, preserving Supabase's provider fields. These accounts use `/admin` and enter the library after password sign-in. Disable library access by removing that assignment and revoking the account's active sessions. Any already-issued signed asset URL remains usable until its expiry.
 
-Library originals live in the private `content-library` bucket. Its policies bind client access to files referenced by a published post in the assigned library. Grid previews last one hour. Download links last two minutes. Browser uploads use the vendored `tus-js-client` 4.3.1 distribution and are subject to the project's global file-size limit.
+Library originals live in the private `content-library` bucket. Its policies bind client access to files referenced by a published post in the assigned library. The browser receives time-limited media URLs for in-page playback. The Quest viewer offers a 4:5 grid with full-screen previews. Larger browser uploads use the vendored `tus-js-client` 4.3.1 distribution and are subject to the project's global file-size limit.
 
 Run `supabase/tests/content_library_access.sql` after the library migration to verify Studio, Quest, CMS and anonymous access. Its fixtures are rolled back.
