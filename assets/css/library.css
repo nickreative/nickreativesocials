@@ -63,7 +63,7 @@ h2 { font-size: 1.2rem; font-weight: 650; }
 .feed-bar { border-top: 1px solid var(--line); padding-block: .7rem .55rem; }
 #count, .hint, small { font-size: .82rem; color: var(--muted); margin: 0; }
 #sort-hint { margin-bottom: .65rem; }
-.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .28rem; }
+.grid { overflow-anchor: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .28rem; }
 .grid-entry, .tile { min-width: 0; position: relative; }
 .tile {
   display: block;
@@ -147,3 +147,18 @@ fieldset .check { display: flex; gap: .45rem; align-items: center; }
   .draft { left: .22rem; top: .22rem; }
   .tile-reference { left: .22rem; bottom: .22rem; }
 }
+
+.order-status {
+  position: fixed;
+  z-index: 2;
+  right: 1rem;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  max-width: calc(100vw - 2rem);
+  padding: .55rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  background: var(--paper);
+  box-shadow: 0 2px 12px #20252022;
+  font-size: .86rem;
+}
+.order-status button { margin-left: .35rem; }

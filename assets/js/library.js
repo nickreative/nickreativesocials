@@ -1,4 +1,5 @@
 import { supabase } from '/assets/js/supabase.js';
+import { createOrderQueue } from '/assets/js/library-order.js';
 
 const get = (id) => document.getElementById(id);
 const bucket = supabase.storage.from('content-library');
@@ -18,6 +19,9 @@ let activeSlide = 0;
 let gridControls;
 let gridBusy = false;
 let feedBusy = false;
+let orderNoticeTimer;
+let orderConflict = false;
+const renderedPosts = new Map();
 
 function message(element, text) {
   element.textContent = text;
@@ -53,6 +57,7 @@ function openPost(post) {
   get('post-kind').textContent = kindNames[post.kind] + reference + state;
   get('viewer-actions').hidden = !admin;
   get('remove-slide').hidden = post.kind !== 'carousel';
+  syncOrderControls();
   viewer.showModal();
   void showSlide();
 }
@@ -166,7 +171,7 @@ async function refreshGrid() {
 }
 
 async function updateGrid(action) {
-  if (gridBusy || feedBusy) return false;
+  if (gridBusy || feedBusy || orderQueue.pending()) return false;
   gridBusy = true;
   message(get('grid-status'), 'Saving changes…');
   try {
@@ -183,21 +188,70 @@ async function updateGrid(action) {
   }
 }
 
-async function movePost(source, destination, keepFocus) {
+function syncOrderControls() {
+  const pending = orderQueue.pending();
+  for (const id of ['new-post', 'edit-post', 'remove-slide', 'publish-drafts', 'sign-out']) get(id).disabled = pending;
+  get('more').disabled = pending || feedBusy;
+  for (const button of grid.querySelectorAll('.grid-tools button:last-child')) button.disabled = pending;
+}
+
+function reportOrder(state, error) {
+  const notice = get('order-status');
+  clearTimeout(orderNoticeTimer);
+  syncOrderControls();
+  if (state === 'saving') {
+    message(notice, 'Saving order…');
+    return;
+  }
+  if (state === 'saved') {
+    message(notice, 'Order saved.');
+    orderNoticeTimer = setTimeout(() => message(notice, ''), 2300);
+    return;
+  }
+  orderConflict = error?.code === '40001';
+  message(notice, orderConflict ? 'The grid changed in another tab. Reload to continue.' : 'Your order is still on screen. Save it again?');
+  const reload = document.createElement('button');
+  reload.type = 'button';
+  reload.textContent = 'Reload grid';
+  reload.onclick = async () => {
+    orderConflict = false;
+    orderQueue.reset(gridOrder());
+    message(notice, '');
+    await refreshGrid();
+  };
+  if (!orderConflict) {
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = 'Retry save';
+    retry.onclick = () => orderQueue.retry();
+    notice.append(retry);
+  }
+  notice.append(reload);
+}
+
+const orderQueue = createOrderQueue({
+  async save(current, desired) {
+    const { data, error } = await supabase.rpc('save_content_library_order', {
+      target_library: librarySlug, current_order: current, desired_order: desired
+    });
+    if (error) throw error;
+    for (const version of data) Object.assign(renderedPosts.get(version.id), version);
+    cursor = renderedPosts.get(desired.at(-1));
+  },
+  report: reportOrder
+});
+
+function movePost(source, destination, keepFocus) {
+  if (gridBusy || feedBusy || orderConflict) return;
   const current = gridOrder();
   const from = current.indexOf(source);
   const to = current.indexOf(destination);
   if (from === -1 || to === -1 || from === to) return;
-  const desired = [...current];
-  desired.splice(to, 0, ...desired.splice(from, 1));
-  await updateGrid(async () => {
-    const { error } = await supabase.rpc('reorder_content_library_posts', {
-      target_library: librarySlug, current_order: current, desired_order: desired
-    });
-    if (error) throw error;
-    return 'Grid order saved.';
-  });
-  if (keepFocus) grid.querySelector(`[data-post="${CSS.escape(source)}"] .tile`)?.focus();
+  const moved = grid.children[from];
+  const target = grid.children[to];
+  grid.insertBefore(moved, from < to ? target.nextSibling : target);
+  if (keepFocus) moved.querySelector('.tile')?.focus({ preventScroll: true });
+  orderQueue.submit(gridOrder());
 }
 
 async function setRemoved(post, remove) {
@@ -228,13 +282,14 @@ async function deletePost(post) {
 }
 
 async function loadFeed(reset = true) {
-  if (feedBusy) return;
+  if (feedBusy || orderQueue.pending()) return;
   const more = get('more');
   feedBusy = true;
   more.disabled = true;
   if (reset) {
     videoPreviews.disconnect();
     grid.replaceChildren();
+    renderedPosts.clear();
     cursor = null;
     postCount = 0;
     draftCount = 0;
@@ -256,11 +311,13 @@ async function loadFeed(reset = true) {
     const paths = posts.map((post) => post.cover_path ?? post.media[0].path);
     const signed = paths.length ? await bucket.createSignedUrls(paths, 3600) : { data: [] };
     const urls = new Map((signed.data ?? []).map(({ path, signedUrl }) => [path, signedUrl]));
+    for (const post of posts) renderedPosts.set(post.id, post);
     grid.append(...posts.map((post, index) => renderTile(post, urls.get(paths[index]), postCount + index + 1)));
     if (posts.length) cursor = posts.at(-1);
     postCount += posts.length;
     draftCount += posts.filter((post) => !post.published).length;
     gridControls?.updateButtons();
+    if (admin) orderQueue.reset(gridOrder());
     get('sort-hint').hidden = !admin || postCount < 2;
     get('publish-drafts').hidden = !admin || !draftCount;
     get('count').textContent = postCount ? `${postCount}${data.length > pageSize ? '+' : ''} ${postCount === 1 ? 'post' : 'posts'}` : '';
@@ -273,8 +330,8 @@ async function loadFeed(reset = true) {
     more.textContent = 'Retry';
     more.hidden = false;
   } finally {
-    more.disabled = false;
     feedBusy = false;
+    syncOrderControls();
   }
 }
 
