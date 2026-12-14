@@ -39,9 +39,12 @@
           <button type="button" data-filter="photo" aria-pressed="false">Photos</button>
           <button type="button" data-filter="carousel" aria-pressed="false">Carousels</button>
           <button type="button" data-filter="reel" aria-pressed="false">Reels</button>
+          <button type="button" data-filter="trash" aria-pressed="false" hidden>Trash</button>
         </div>
         <p id="count" aria-live="polite"></p>
       </div>
+      <p id="sort-hint" class="hint sort-hint" hidden>Drag a post by its handle or use the arrow buttons to move it in the grid.</p>
+      <p id="grid-status" class="notice" role="status" hidden></p>
       <p id="feed-status" class="notice" role="status" hidden></p>
       <div id="grid" class="grid"></div>
       <button id="more" type="button" hidden>Load more posts</button>
@@ -67,6 +70,7 @@
         <p id="post-error" role="status"></p>
         <button type="button" id="download" class="primary">Download asset</button>
         <button type="button" id="edit-post" hidden>Edit post</button>
+        <button type="button" id="remove-slide" hidden>Remove this slide</button>
       </div>
     </div>
   </dialog>
@@ -88,6 +92,7 @@
         <ol id="selected-media"></ol>
         <label>Grid cover <small>Optional image for reels or other posts</small><input id="pick-cover" type="file" accept="image/jpeg,image/png,image/webp"></label>
         <div id="selected-cover"></div>
+        <label class="check"><input type="checkbox" name="reference">Reference photos</label>
         <label class="check"><input type="checkbox" name="published">Show in client library</label>
       </fieldset>
       <p id="save-status" role="status"></p>
