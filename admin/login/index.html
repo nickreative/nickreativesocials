@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Nickreative — Admin Sign In</title><link rel="stylesheet" href="/assets/css/editorial.css"></head>
-<body><div class="page auth-page"><header class="topbar"><div class="brand-block"><p class="brand">Nickreative</p><span class="product-name">Socials · Admin access</span></div></header>
-<main class="auth-layout"><section class="auth-intro"><span class="eyebrow">The content studio</span><h1>Plan the work.<br>Shape the story.</h1><p>Manage client content, refine every post and keep approvals moving.</p></section><section class="auth-form" aria-labelledby="loginHeading"><span class="eyebrow">Admin portal</span><h2 id="loginHeading">Welcome back</h2><form id="adminLoginForm"><label for="email">Email address<input type="email" id="email" autocomplete="username" required></label><label for="password">Password</label><div class="password-field"><input aria-label="Password" type="password" id="password" autocomplete="current-password" required><button type="button" id="showPassword" aria-pressed="false" aria-controls="password">Show</button></div><p id="error" class="notice" role="status" aria-live="polite"></p><button class="primary" type="submit">Sign in</button></form><p class="auth-switch"><a href="/login/">Switch to client access →</a></p></section></main></div>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Nickreative — Sign In</title><link rel="stylesheet" href="/assets/css/editorial.css"></head>
+<body><div class="page auth-page"><header class="topbar"><div class="brand-block"><p class="brand">Nickreative</p><span class="product-name">Studio access</span></div></header>
+<main class="auth-layout"><section class="auth-intro"><span class="eyebrow">The content studio</span><h1>Your content,<br>ready to explore.</h1><p>Sign in to open your workspace.</p></section><section class="auth-form" aria-labelledby="loginHeading"><span class="eyebrow">Nickreative</span><h2 id="loginHeading">Welcome back</h2><form id="adminLoginForm"><label for="email">Email address<input type="email" id="email" autocomplete="username" required></label><label for="password">Password</label><div class="password-field"><input aria-label="Password" type="password" id="password" autocomplete="current-password" required><button type="button" id="showPassword" aria-pressed="false" aria-controls="password">Show</button></div><p id="error" class="notice" role="status" aria-live="polite"></p><button class="primary" type="submit">Sign in</button></form><p class="auth-switch"><a href="/login/">Switch to client access →</a></p></section></main></div>
 <script type="module">
   import { supabase } from "/assets/js/supabase.js";
 
@@ -34,8 +34,11 @@
     if (meta.role === "admin") {
       const params = new URLSearchParams(location.search);
       window.location.href = params.get("next") === "portfolio" ? "/admin/portfolio/" : params.get("next") === "calendar" ? `/admin/portal/?calendar_client=${encodeURIComponent(params.get("client") || "")}#calendar` : "/admin/portal/";
+    } else if (meta.role === "library_viewer" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(meta.client)) {
+      window.location.href = `/library/?client=${encodeURIComponent(meta.client)}`;
     } else {
-      errorEl.textContent = "Not an admin account.";
+      await supabase.auth.signOut({ scope: "local" });
+      errorEl.textContent = "This workspace isn’t available for your account.";
     }
     } catch {
       errorEl.textContent = "Could not connect. Please try again.";

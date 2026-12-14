@@ -39,3 +39,13 @@ calendar-seasons.js provides 17 focused Australian messaging dates every year, i
 Admins can override headings for the selected client's date through Date heading or the pencil beside a date. Blank text hides the default; Use seasonal default restores it. Clients see plain text beside the date, without editing controls. Overrides are stored in calendar_date_headers with protected admin-only writes and client-scoped reads. No date-heading emails are sent. Date headings are specific to that date/year; built-in dates recur automatically.
 
 Tests: tests/calendar-seasons.test.mjs and rollback-only supabase/tests/calendar_date_headings.sql. Sample UI checks cover pointer drag, keyboard year rollover, heading rename/hide/restore and client/mobile rendering.
+
+# Client content libraries
+
+The content library uses the same project as the portfolio and CMS. Quest Hotels is seeded as `quest-hotels`. Studio users open **Content library** from the admin portal to add posts, order carousel slides and set feed positions. Lower positions appear first. Posts start as drafts and become visible to Quest when **Show in client library** is selected.
+
+Provision individual Supabase Auth accounts through trusted administrative tooling. Assign `{"role":"library_viewer","client":"quest-hotels"}` in protected `app_metadata`, preserving Supabase's provider fields. These accounts use `/admin` and enter the library after password sign-in. Disable library access by removing that assignment and revoking the account's active sessions. Any already-issued signed asset URL remains usable until its expiry.
+
+Library originals live in the private `content-library` bucket. Its policies bind client access to files referenced by a published post in the assigned library. Grid previews last one hour. Download links last two minutes. Browser uploads use the vendored `tus-js-client` 4.3.1 distribution and are subject to the project's global file-size limit.
+
+Run `supabase/tests/content_library_access.sql` after the library migration to verify Studio, Quest, CMS and anonymous access. Its fixtures are rolled back.
