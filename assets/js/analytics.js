@@ -3,6 +3,7 @@ import { createReportingPeriods, dateRange, platforms } from "./analytics-period
 const count = new Intl.NumberFormat("en-AU");
 const signedCount = new Intl.NumberFormat("en-AU", { signDisplay: "exceptZero" });
 const signedRate = new Intl.NumberFormat("en-AU", { signDisplay: "exceptZero", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const signedPercentage = new Intl.NumberFormat("en-AU", { style: "percent", signDisplay: "exceptZero", maximumFractionDigits: 1 });
 const shortDate = new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
 const shortMonth = new Intl.DateTimeFormat("en-AU", { month: "short", year: "2-digit", timeZone: "UTC" });
 const metrics = [
@@ -360,11 +361,11 @@ export function createClientAnalytics({ supabase, client }) {
       return;
     }
     const coverage = [earlier, later].filter(item => !item.complete).map(item => item.label + ". " + item.note);
-    note.textContent = [...coverage, "Change is the comparison period minus the baseline. Engagement rate changes are shown in percentage points."].join(" ");
+    note.textContent = [...coverage, "Percentage change uses the baseline and requires a nonzero baseline and both values. Engagement rate changes are shown in percentage points."].join(" ");
     for (const platform of visible) {
       const table = element("table");
       const headings = table.createTHead().insertRow();
-      for (const text of ["Metric", earlier.label, later.label, "Change"]) {
+      for (const text of ["Metric", earlier.label, later.label, "Change", "% change"]) {
         const header = element("th", null, text);
         header.scope = "col";
         headings.append(header);
@@ -386,8 +387,16 @@ export function createClientAnalytics({ supabase, client }) {
         });
         const [base, compared] = values;
         const delta = compared - base;
-        row.insertCell().textContent = values.every(Number.isFinite) ?
+        const canCompare = values.every(Number.isFinite);
+        row.insertCell().textContent = canCompare ?
           (key === "rate" ? signedRate.format(delta) + " pp" : signedCount.format(delta)) : "—";
+        const relative = row.insertCell();
+        relative.textContent = "—";
+        if (key === "rate" || !canCompare || base === 0) continue;
+        const formatted = signedPercentage.format(delta / base);
+        relative.textContent = formatted;
+        if (formatted.startsWith("+")) relative.className = "analytics-change-positive";
+        if (formatted.startsWith("-")) relative.className = "analytics-change-negative";
       }
       const block = element("div", "analytics-comparison-block");
       const title = element("h4", "analytics-platform", platform);

@@ -166,16 +166,18 @@
 .analytics-month-detail .analytics-metrics { margin-top: 14px; }
 .analytics-month-detail > h4 { font-size: 1.1rem; }
 .analytics-month-detail > p { margin-top: 4px; }
-.analytics-comparison-grid { display: grid; gap: 24px; margin-top: 20px; max-width: 43rem; }
+.analytics-comparison-grid { display: grid; gap: 24px; margin-top: 20px; max-width: 45rem; }
 .analytics-comparison-grid:empty { display: none; }
 .analytics-comparison-block { min-width: 0; }
 .analytics-comparison-scroll { overflow-x: auto; }
-.analytics-comparison-scroll table { min-width: 24rem; font-size: 1rem; line-height: 1.4; }
+.analytics-comparison-scroll table { min-width: 30rem; font-size: 1rem; line-height: 1.4; }
 .analytics-comparison-scroll :is(th, td) { vertical-align: top; padding: 10px 12px; }
 .analytics-comparison-scroll thead th { vertical-align: bottom; }
-.analytics-comparison-scroll th:first-child { width: 28%; text-align: right; }
+.analytics-comparison-scroll th:first-child { width: 25%; text-align: right; }
 .analytics-comparison-scroll tbody tr:nth-child(odd) { background: #fffaf5; }
 .analytics-comparison-scroll td { white-space: nowrap; }
+.analytics-change-positive { color: #23613b; font-weight: 600; }
+.analytics-change-negative { color: #9b3034; font-weight: 600; }
 .analytics-comparison-scroll small { display: block; font-size: .8125rem; }
 @media (max-width: 560px) {
   .analytics-filters { width: 100%; }
