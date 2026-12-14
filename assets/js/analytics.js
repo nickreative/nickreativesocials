@@ -170,12 +170,12 @@ export function createClientAnalytics({ supabase, client }) {
         <div class="analytics-section-heading"><div><h3 id="analytics-trend-title">Performance over time</h3><p class="analytics-meta" data-trend-note></p></div>
           <label>Metric<select data-metric></select></label>
         </div>
-        <div class="analytics-legend" data-legend></div>
+        <div class="analytics-legend" role="group" aria-label="Chart platforms" data-legend></div>
         <div class="analytics-chart-frame" data-chart-frame>
           <canvas class="analytics-chart" aria-hidden="true"></canvas>
           <div class="analytics-chart-months" role="group" aria-label="Select a month on the chart" data-chart-months></div>
         </div>
-        <p class="analytics-meta" data-empty-trend hidden>No figures are available for this metric.</p>
+        <p class="analytics-meta" data-empty-trend role="status" hidden></p>
         <details class="analytics-trend-data"><summary>View trend data</summary><div data-trend-table></div></details>
         <div class="analytics-month-detail" aria-labelledby="analytics-month-title">
           <h4 id="analytics-month-title" aria-live="polite"></h4>
@@ -205,6 +205,7 @@ export function createClientAnalytics({ supabase, client }) {
   const baseline = find("[data-baseline]");
   const target = find("[data-target-period]");
   const canvas = find("canvas");
+  const legend = find("[data-legend]");
   const status = find(".analytics-status");
   const retry = find(".analytics-retry");
   let timeline = [];
@@ -214,6 +215,18 @@ export function createClientAnalytics({ supabase, client }) {
   let loading = false;
   let loaded = false;
   let chart;
+  const chartPlatforms = new Set(platforms);
+  const platformButtons = platforms.map(platform => {
+    const button = element("button", "analytics-series analytics-series-" + platform.toLowerCase(), platform);
+    button.type = "button";
+    button.onclick = () => {
+      if (chartPlatforms.has(platform)) chartPlatforms.delete(platform);
+      else chartPlatforms.add(platform);
+      renderTrend(periods[Number(period.value)], visiblePlatforms());
+    };
+    return button;
+  });
+  legend.append(...platformButtons);
 
   function renderPosts(selection, visible) {
     find("[data-ranking]").textContent = "Lifetime figures at the available export for posts published in the selected period.";
@@ -276,12 +289,22 @@ export function createClientAnalytics({ supabase, client }) {
     const rows = timeline.filter(month => month.start <= selection.end).map(month => ({
       month, label: shortMonth.format(asDate(month.start)), metrics: month.data.metrics
     }));
-    find("[data-trend-note]").textContent = "Select a month on the chart or in the trend data to see its metrics.";
-    find("[data-legend]").replaceChildren(...visible.map(platform => element("span", "analytics-series analytics-series-" + platform.toLowerCase(), platform)));
-    const hasValues = rows.some(row => visible.some(platform => Number.isFinite(metricValue(row.metrics[platform], metric.value))));
+    const showToggles = visible.length > 1;
+    const plotPlatforms = showToggles ? visible.filter(platform => chartPlatforms.has(platform)) : visible;
+    find("[data-trend-note]").textContent = (showToggles ? "Toggle a platform to rescale the chart. " : "") +
+      "Select a month on the chart or in the trend data to see its metrics.";
+    legend.hidden = !showToggles;
+    for (const button of platformButtons) {
+      button.setAttribute("aria-pressed", String(chartPlatforms.has(button.textContent)));
+    }
+    const hasValues = rows.some(row => plotPlatforms.some(platform => Number.isFinite(metricValue(row.metrics[platform], metric.value))));
     find("[data-chart-frame]").hidden = !hasValues;
-    find("[data-empty-trend]").hidden = hasValues;
-    chart = hasValues ? { rows, visible, metric: metric.value } : null;
+    const empty = find("[data-empty-trend]");
+    empty.textContent = hasValues ? "" : plotPlatforms.length ?
+      "No figures are available for this metric on the selected platforms." : "Turn on a platform to show the chart.";
+    empty.hidden = hasValues;
+    find(".analytics-trend-data").hidden = !plotPlatforms.length;
+    chart = hasValues ? { rows, visible: plotPlatforms, metric: metric.value } : null;
     redrawTrend();
     function monthButton(month, className, text) {
       const button = element("button", className, text);
@@ -295,7 +318,7 @@ export function createClientAnalytics({ supabase, client }) {
     find("[data-chart-months]").replaceChildren(...rows.map(({ month }) => monthButton(month, "analytics-chart-month")));
     const table = element("table");
     const head = table.createTHead().insertRow();
-    for (const label of ["Period", ...visible]) head.append(element("th", null, label));
+    for (const label of ["Period", ...plotPlatforms]) head.append(element("th", null, label));
     const body = table.createTBody();
     for (const row of rows) {
       const tr = body.insertRow();
@@ -303,7 +326,7 @@ export function createClientAnalytics({ supabase, client }) {
       monthHeader.scope = "row";
       monthHeader.append(monthButton(row.month, "analytics-table-month", row.month.label));
       tr.append(monthHeader);
-      for (const platform of visible) tr.insertCell().textContent = formatMetric(metric.value, metricValue(row.metrics[platform], metric.value));
+      for (const platform of plotPlatforms) tr.insertCell().textContent = formatMetric(metric.value, metricValue(row.metrics[platform], metric.value));
     }
     find("[data-trend-table]").replaceChildren(table);
     const month = rows.find(row => row.month === detailMonth)?.month || rows.at(-1)?.month;
