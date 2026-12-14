@@ -1,6 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [{ "source": "/admin", "destination": "/admin/login/", "permanent": false }],
   "headers": [
+    {"source":"/library/:path*","headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"},{"key":"Cache-Control","value":"no-store"},{"key":"Referrer-Policy","value":"no-referrer"}]},
     {"source":"/admin/portfolio/:path*","headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"},{"key":"Cache-Control","value":"no-store"}]},
     {"source":"/assets/js/portfolio:path*","headers":[{"key":"Cache-Control","value":"public, max-age=0, must-revalidate"}]}
   ]
