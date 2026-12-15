@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Nickreative — Client Portal</title>
   <meta name="robots" content="noindex,nofollow" />
+  <link rel="stylesheet" href="/assets/css/post-review-history.css">
   <style>
     :root {
       --canvas: #e7d2ba;
@@ -926,6 +927,12 @@
         </div>
 
         <div class="review-section">
+          <details id="reviewHistory" class="review-history" hidden>
+            <summary>Review history</summary>
+            <p role="status"></p>
+            <ol tabindex="0" aria-label="Review history entries"></ol>
+            <button type="button" data-review-more hidden>Load older entries</button>
+          </details>
           <p class="review-help">Approval status is shared across the team. Select each post individually and approve it or leave feedback for revisions.</p>
         </div>
       </aside>
@@ -934,6 +941,7 @@
 
   <script type="module">
     import { createFacebookPreview, facebookMedia } from "/assets/js/facebook-preview.js";
+    import { createPostReviewHistory } from "/assets/js/post-review-history.js";
     import { supabase } from "/assets/js/supabase.js";
 import { createPortalCalendar } from "/assets/js/calendar.js";
 import { createContentHighlights } from "/assets/js/highlights.js";
@@ -983,6 +991,8 @@ import { createClientAnalytics } from "/assets/js/analytics.js";
     }
 
     const postList = posts || [];
+    const reviewHistoryElement = document.getElementById("reviewHistory");
+    const reviewHistory = createPostReviewHistory(reviewHistoryElement, supabase, { clientFacing: true });
 
     const grid = document.getElementById("grid");
     const preview = document.getElementById("preview");
@@ -1255,6 +1265,7 @@ import { createClientAnalytics } from "/assets/js/analytics.js";
     }
 
     function selectPost(post, item, shouldScroll = false) {
+      if (currentPost?.id !== post.id) reviewHistory.select(post.id);
       currentPost = post;
 
       grid.querySelectorAll(".grid-item").forEach(el => {
@@ -1329,7 +1340,9 @@ import { createClientAnalytics } from "/assets/js/analytics.js";
     });
 
     async function submitReview(status, feedback = null) {
-      if (!currentPost) return;
+      const post = currentPost;
+      if (!post) return;
+      const reviewedAt = new Date().toISOString();
 
       approveBtn.disabled = true;
       changesBtn.disabled = true;
@@ -1342,13 +1355,14 @@ import { createClientAnalytics } from "/assets/js/analytics.js";
         .update({
           review_status: status,
           review_feedback: feedback,
-          reviewed_at: new Date().toISOString(),
+          reviewed_at: reviewedAt,
           reviewed_by: user.id
         })
-        .eq("id", currentPost.id);
+        .eq("id", post.id);
 
       if (reviewError) {
         console.error("Review failed:", reviewError);
+        if (currentPost !== post) return;
         feedbackMessage.textContent = "Could not save the review. Please try again.";
         feedbackMessage.className = "feedback-message error";
         feedbackInput.disabled = false;
@@ -1357,13 +1371,15 @@ import { createClientAnalytics } from "/assets/js/analytics.js";
         return;
       }
 
-      currentPost.review_status = status;
-      currentPost.review_feedback = feedback;
-      currentPost.reviewed_at = new Date().toISOString();
-      currentPost.reviewed_by = user.id;
+      post.review_status = status;
+      post.review_feedback = feedback;
+      post.reviewed_at = reviewedAt;
+      post.reviewed_by = user.id;
 
-      updateGridBadge(currentPost);
-      updateReviewPanel(currentPost);
+      updateGridBadge(post);
+      if (currentPost !== post) return;
+      updateReviewPanel(post);
+      reviewHistory.refresh(post.id);
       feedbackMessage.textContent = status === "approved"
         ? "Approval saved."
         : "Your feedback has been received and saved. A receipt will be emailed to you for your records.";
@@ -1389,7 +1405,7 @@ import { createClientAnalytics } from "/assets/js/analytics.js";
     });
 
     document.addEventListener("keydown", event => {
-      if (!currentPost || viewingFacebook || document.activeElement === feedbackInput) return;
+      if (!currentPost || viewingFacebook || document.activeElement === feedbackInput || reviewHistoryElement.contains(event.target)) return;
       if ((currentPost.platform || "instagram") !== "instagram") return;
 
       if (event.key === "ArrowLeft" && slides.length > 1) {

@@ -27,7 +27,7 @@ function reviewItem(event) {
   return item;
 }
 
-export function createPostReviewHistory(root, supabase) {
+export function createPostReviewHistory(root, supabase, { clientFacing = false } = {}) {
   const list = root.querySelector("ol");
   const status = root.querySelector("[role=status]");
   const more = root.querySelector("[data-review-more]");
@@ -45,12 +45,16 @@ export function createPostReviewHistory(root, supabase) {
     }
     status.textContent = "Loading review history…";
 
-    const { data, error } = await supabase.from("post_review_events")
-      .select("id,action,actor_name,actor_email,feedback,occurred_at,source")
-      .eq("post_id", postId)
-      .in("action", Object.keys(actionLabels))
-      .order("occurred_at", { ascending: false })
-      .order("id", { ascending: false }).range(offset, offset + pageSize);
+    const query = clientFacing
+      ? supabase.rpc("client_post_review_history", { target_post_id: postId, page_offset: offset, page_size: pageSize + 1 })
+      : supabase.from("post_review_events")
+        .select("id,action,actor_name,actor_email,feedback,occurred_at,source")
+        .eq("post_id", postId)
+        .in("action", Object.keys(actionLabels))
+        .order("occurred_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(offset, offset + pageSize);
+    const { data, error } = await query;
     if (request !== thisRequest) return;
     if (error) {
       status.textContent = "Could not load review history.";
@@ -75,11 +79,15 @@ export function createPostReviewHistory(root, supabase) {
     select(id) {
       request++;
       postId = id;
+      offset = 0;
       root.open = false;
       root.hidden = !id;
       list.replaceChildren();
       status.textContent = "";
       more.hidden = true;
+    },
+    refresh(id) {
+      if (id === postId) load();
     },
   };
 }
