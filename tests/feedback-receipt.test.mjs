@@ -25,8 +25,52 @@ r=await run({secret:'wrong'});assert.equal(r.response.status,401);assert.equal(r
 r=await run({item:{...sample,status:'sent'}});assert.equal(r.emails.length,0);
 r=await run({fail:true});assert.equal(r.response.status,500);assert.equal(r.writes.at(-1).status,'failed');
 const adminSource=stripTypeScriptTypes(read('../supabase/functions/post-review-email/index.ts'));
-let handler,calls=0;vm.runInNewContext(adminSource,{Deno:{env:{get:n=>({WEBHOOK_SECRET:'test',RESEND_API_KEY:'test',FROM_EMAIL:'studio@example.com',NOTIFY_TO_EMAIL:'admin@example.com'})[n]},serve:h=>handler=h},Response,console,fetch:async()=>{calls++;return Response.json({id:'email'});}});
-const old={review_status:'changes_requested',review_feedback:'Original',reviewed_at:'2026-10-14T03:00:00Z',slot:3};
-await handler(new Request('https://test',{method:'POST',headers:{'x-webhook-secret':'test'},body:JSON.stringify({type:'UPDATE',record:{...old,review_feedback:'Updated',reviewed_at:'2026-10-14T03:01:00Z'},old_record:old})}));assert.equal(calls,1);
-await handler(new Request('https://test',{method:'POST',headers:{'x-webhook-secret':'test'},body:JSON.stringify({type:'UPDATE',record:old,old_record:old})}));assert.equal(calls,1);
-console.log('PASS: subject, connected receipt copy, saved feedback/post/name/AEST time, safe media links, submitter-only recipient, Hotmail Reply-To, authentication, retries and updated-feedback admin notices.');
+let handler;
+const adminEmails = [], receiptUpdates = [];
+let sentId = null;
+vm.runInNewContext(adminSource, {
+  Deno: {
+    env: {get: n => ({
+      WEBHOOK_SECRET: 'test', RESEND_API_KEY: 'test', FROM_EMAIL: 'studio@example.com',
+      NOTIFY_TO_EMAIL: 'admin@example.com', SUPABASE_URL: 'https://test.supabase.co',
+      SUPABASE_SERVICE_ROLE_KEY: 'test',
+    })[n]},
+    serve: h => handler = h,
+  },
+  Response, console, URLSearchParams, Intl, Date,
+  fetch: async (url, options) => {
+    if (url.includes('api.resend.com')) {
+      adminEmails.push({body: JSON.parse(options.body), headers: options.headers});
+      return Response.json({id: 'email'});
+    }
+    if (options.method === 'PATCH') {
+      receiptUpdates.push(JSON.parse(options.body));
+      sentId = 'email';
+      return new Response(null, {status: 204});
+    }
+    assert.match(url, /actor_id=eq.00000000/);
+    return Response.json([{id: 'review-event', actor_name: 'Cristina <test>', actor_email: 'cristina@example.com', admin_email_id: sentId}]);
+  },
+});
+const old = {
+  id: sample.post_id, client: sample.client, reviewed_by: sample.id, slot: 3,
+  review_status: 'changes_requested', review_feedback: 'Original', reviewed_at: '2026-10-14T03:00:00Z',
+};
+const notifyAdmin = (record, secret = 'test') => handler(new Request('https://test', {
+  method: 'POST', headers: {'x-webhook-secret': secret},
+  body: JSON.stringify({type: 'UPDATE', record, old_record: old}),
+}));
+const revised = {...old, review_feedback: 'Updated', reviewed_at: '2026-10-14T03:01:00Z'};
+assert.equal((await notifyAdmin(revised, 'invalid')).status, 401);
+assert.equal((await notifyAdmin(revised)).status, 200);
+assert.match(adminEmails[0].body.html, /Cristina &lt;test&gt; \(cristina@example.com\)/);
+assert.equal(adminEmails[0].headers['Idempotency-Key'], 'post-review-review-event');
+assert.equal(receiptUpdates[0].admin_email_id, 'email');
+await notifyAdmin(revised);
+await notifyAdmin(old);
+assert.equal(adminEmails.length, 1);
+sentId = null;
+await notifyAdmin({...revised, review_status: 'approved'});
+assert.match(adminEmails[1].body.subject, /approved/);
+assert.match(adminEmails[1].body.html, /cristina@example.com/);
+console.log('PASS: feedback receipts, reviewer attribution on admin emails, approval, and idempotency.');
