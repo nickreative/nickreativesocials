@@ -1,7 +1,7 @@
 import { createReportingPeriods, dateRange, platforms } from "./analytics-periods.js";
 
 const count = new Intl.NumberFormat("en-AU");
-const signedCount = new Intl.NumberFormat("en-AU", { signDisplay: "exceptZero" });
+const signedCount = new Intl.NumberFormat("en-AU", { signDisplay: "exceptZero", maximumFractionDigits: 1 });
 const signedRate = new Intl.NumberFormat("en-AU", { signDisplay: "exceptZero", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const signedPercentage = new Intl.NumberFormat("en-AU", { style: "percent", signDisplay: "exceptZero", maximumFractionDigits: 1 });
 const shortDate = new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -10,6 +10,7 @@ const metrics = [
   ["views", "Views"], ["organicViews", "Organic views"], ["engagement", "Engagement"],
   ["rate", "Engagement rate"], ["followers", "Followers"], ["follows", "Reported new follows"]
 ];
+const comparisonMetrics = [...metrics.slice(0, 2), ["medianOrganicViews", "Median daily organic views"], ...metrics.slice(2)];
 const asDate = value => new Date(value + "T00:00:00Z");
 const number = value => Number.isFinite(value) ? count.format(value) : "—";
 const percentage = value => Number.isFinite(value) ? value.toFixed(2) + "%" : "—";
@@ -361,7 +362,7 @@ export function createClientAnalytics({ supabase, client }) {
       return;
     }
     const coverage = [earlier, later].filter(item => !item.complete).map(item => item.label + ". " + item.note);
-    note.textContent = [...coverage, "Percentage change uses the baseline and requires a nonzero baseline and both values. Engagement rate changes are shown in percentage points."].join(" ");
+    note.textContent = [...coverage, "Median daily organic views uses available daily figures. Periods without a daily breakdown show a dash. Percentage change uses the baseline. Engagement rate changes are shown in percentage points."].join(" ");
     for (const platform of visible) {
       const table = element("table");
       const headings = table.createTHead().insertRow();
@@ -373,7 +374,7 @@ export function createClientAnalytics({ supabase, client }) {
       const before = earlier.data.metrics[platform];
       const after = later.data.metrics[platform];
       const body = table.createTBody();
-      for (const [key, label] of metrics) {
+      for (const [key, label] of comparisonMetrics) {
         const row = body.insertRow();
         const header = element("th", null, label);
         header.scope = "row";
@@ -383,6 +384,10 @@ export function createClientAnalytics({ supabase, client }) {
           const cell = row.insertCell();
           cell.textContent = formatMetric(key, value);
           if (key === "followers" && stats?.followerDate) cell.append(element("small", "analytics-meta", snapshotNote(stats)));
+          if (key === "medianOrganicViews" && Number.isFinite(value)) {
+            const days = stats.organicViewSampleDays;
+            cell.append(element("small", "analytics-meta", days + (days === 1 ? " reported day" : " reported days")));
+          }
           return value;
         });
         const [base, compared] = values;

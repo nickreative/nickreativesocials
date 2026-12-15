@@ -83,10 +83,17 @@ export function createReportingPeriods(reports) {
   }
 
   const posts = Object.fromEntries(platforms.map(platform => [platform, []]));
+  const dailyOrganicViews = Object.fromEntries(platforms.map(platform => [platform, new Map()]));
   const snapshots = [];
   for (const platform of platforms) {
     const unique = new Map();
     for (const report of ordered) {
+      for (const day of report.data.daily || []) {
+        const views = day.metrics?.[platform]?.organicViews;
+        if (day.date >= report.period_start && day.date <= report.period_end && Number.isFinite(views)) {
+          dailyOrganicViews[platform].set(day.date, views);
+        }
+      }
       const stats = report.data.metrics?.[platform];
       for (const [reading, periodEnd] of [[stats, report.period_end],
         ...(report.data.months || []).map(month => [month.metrics?.[platform], month.end])]) {
@@ -122,10 +129,21 @@ export function createReportingPeriods(reports) {
     if (unsplit.some(unit => unit.start <= last && unit.end >= first && !periodUnits.includes(unit))) {
       flags.push("A report crossing this period’s boundary is included only in a wider period.");
     }
+    const metrics = aggregate(periodUnits, periodSnapshots);
+    for (const platform of platforms) {
+      const samples = [...dailyOrganicViews[platform]]
+        .filter(([date]) => date >= first && date <= last)
+        .map(([, views]) => views)
+        .sort((a, b) => a - b);
+      if (!samples.length) continue;
+      const middle = Math.floor(samples.length / 2);
+      metrics[platform].medianOrganicViews = (samples[Math.floor((samples.length - 1) / 2)] + samples[middle]) / 2;
+      metrics[platform].organicViewSampleDays = samples.length;
+    }
     return {
       kind, start: first, end: last < end ? last : end, complete,
       label: label + (complete ? "" : continuous && last > end ? " (to date)" : " (partial)"),
-      data: { metrics: aggregate(periodUnits, periodSnapshots), posts },
+      data: { metrics, posts },
       note: flags.join(" ")
     };
   }
