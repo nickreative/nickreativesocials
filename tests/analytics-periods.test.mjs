@@ -78,31 +78,35 @@ test("includes unsplit weeks only in quarters that contain the entire week", () 
   assert.ok(months.every(period => period.data.metrics.Facebook.views === undefined));
 });
 
-test("uses dated organic figures for each platform and pools days for a quarter", () => {
-  const organic = (date, facebook, instagram) => ({
-    date, metrics: { Facebook: { organicViews: facebook }, Instagram: { organicViews: instagram } }
-  });
+test("compares post medians within each period using the appropriate platform metric", () => {
+  const post = (date, id, views, organicViews) => ({ date, url: "https://example.com/" + id, views, organicViews });
   const { months, quarters } = createReportingPeriods([
     row("audit", "2026-09-01", "2026-11-01", {
-      months: [{ start: "2026-09-01", end: "2026-09-30", metrics: { Facebook: { organicViews: 600 } } }],
-      daily: [organic("2026-11-01", 100, 2)]
+      months: [{ start: "2026-09-01", end: "2026-09-30", metrics: { Facebook: { organicViews: 900 } } }],
+      posts: {
+        Facebook: [post("2026-09-10", "a", 20, 0), post("2026-09-11", "b", 900), post("2026-11-01", "c", 100, 10)],
+        Instagram: [post("2026-09-10", "d", 120), post("2026-11-01", "e", 200)]
+      }
     }),
     row("weekly", "2026-11-01", "2026-11-07", {
-      metrics: { Facebook: { organicViews: 300 }, Instagram: { organicViews: 300 } },
-      daily: [organic("2026-11-01", 0, null), organic("2026-11-02", 10, 8)]
+      daily: [{ date: "2026-11-01", metrics: { Facebook: { organicViews: 300 } } }],
+      posts: {
+        Facebook: [post("2026-11-01", "c", 120), post("2026-11-02", "f", 50, 11)],
+        Instagram: [post("2026-11-02", "g", 50)]
+      }
     }),
     row("weekly", "2026-12-01", "2026-12-07", {
-      metrics: { Facebook: { organicViews: 100 } },
-      daily: [organic("2026-12-01", 99, 50), organic("2026-12-02", 100, null), organic("2026-12-08", 1000, 1000)]
+      posts: { Facebook: [post("2026-12-01", "h", 200, 100)] }
     })
   ]);
-  const [september, , november, december] = months;
-  assert.equal(september.data.metrics.Facebook.medianOrganicViews, undefined);
-  assert.equal(november.data.metrics.Facebook.medianOrganicViews, 5);
-  assert.equal(november.data.metrics.Instagram.medianOrganicViews, 5);
-  assert.equal(december.data.metrics.Facebook.medianOrganicViews, 99.5);
-  assert.equal(december.data.metrics.Instagram.organicViewSampleDays, 1);
-  assert.equal(quarters[1].data.metrics.Facebook.medianOrganicViews, 54.5);
-  assert.equal(quarters[1].data.metrics.Facebook.organicViewSampleDays, 4);
-  assert.equal(quarters[1].data.metrics.Instagram.medianOrganicViews, 8);
+  const [september, october, november, december] = months;
+  assert.equal(september.data.metrics.Facebook.medianPostViews, 0);
+  assert.equal(september.data.metrics.Facebook.viewSamplePosts, 1);
+  assert.equal(october.data.metrics.Facebook.medianPostViews, undefined);
+  assert.equal(november.data.metrics.Facebook.medianPostViews, 10.5);
+  assert.equal(november.data.metrics.Facebook.viewSamplePosts, 2);
+  assert.equal(november.data.metrics.Instagram.medianPostViews, 125);
+  assert.equal(december.data.metrics.Instagram.medianPostViews, undefined);
+  assert.equal(quarters[1].data.metrics.Facebook.medianPostViews, 11);
+  assert.equal(quarters[1].data.metrics.Facebook.viewSamplePosts, 3);
 });

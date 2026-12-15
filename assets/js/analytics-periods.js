@@ -83,17 +83,10 @@ export function createReportingPeriods(reports) {
   }
 
   const posts = Object.fromEntries(platforms.map(platform => [platform, []]));
-  const dailyOrganicViews = Object.fromEntries(platforms.map(platform => [platform, new Map()]));
   const snapshots = [];
   for (const platform of platforms) {
     const unique = new Map();
     for (const report of ordered) {
-      for (const day of report.data.daily || []) {
-        const views = day.metrics?.[platform]?.organicViews;
-        if (day.date >= report.period_start && day.date <= report.period_end && Number.isFinite(views)) {
-          dailyOrganicViews[platform].set(day.date, views);
-        }
-      }
       const stats = report.data.metrics?.[platform];
       for (const [reading, periodEnd] of [[stats, report.period_end],
         ...(report.data.months || []).map(month => [month.metrics?.[platform], month.end])]) {
@@ -108,6 +101,7 @@ export function createReportingPeriods(reports) {
           [post.date, post.title].join("|");
         const prior = unique.get(key);
         unique.set(key, { ...prior, ...post,
+          organicViews: post.organicViews ?? prior?.organicViews,
           thumbnail: post.thumbnail || prior?.thumbnail,
           thumbnailData: post.thumbnailData || prior?.thumbnailData });
       }
@@ -131,14 +125,16 @@ export function createReportingPeriods(reports) {
     }
     const metrics = aggregate(periodUnits, periodSnapshots);
     for (const platform of platforms) {
-      const samples = [...dailyOrganicViews[platform]]
-        .filter(([date]) => date >= first && date <= last)
-        .map(([, views]) => views)
+      const viewKey = platform === "Facebook" ? "organicViews" : "views";
+      const samples = posts[platform]
+        .filter(post => post.date >= first && post.date <= last)
+        .map(post => post[viewKey])
+        .filter(Number.isFinite)
         .sort((a, b) => a - b);
       if (!samples.length) continue;
       const middle = Math.floor(samples.length / 2);
-      metrics[platform].medianOrganicViews = (samples[Math.floor((samples.length - 1) / 2)] + samples[middle]) / 2;
-      metrics[platform].organicViewSampleDays = samples.length;
+      metrics[platform].medianPostViews = (samples[Math.floor((samples.length - 1) / 2)] + samples[middle]) / 2;
+      metrics[platform].viewSamplePosts = samples.length;
     }
     return {
       kind, start: first, end: last < end ? last : end, complete,
