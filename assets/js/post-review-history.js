@@ -24,6 +24,16 @@ function reviewItem(event) {
   time.dateTime = event.occurred_at;
   if (event.source === "admin_email") time.textContent = "Email received " + time.textContent;
   item.append(textElement("strong", actionLabels[event.action]), textElement("span", reviewer || "Reviewer unavailable", "review-history-meta"), time);
+  if (event.action === "sent_for_feedback" && Object.hasOwn(event, "admin_email_id")) {
+    const recipient = event.notification_recipient_name;
+    const client = recipient
+      ? event.notification_email_id
+        ? `Email sent to ${recipient}.`
+        : `Email to ${recipient} has no send confirmation.`
+      : "Client email was off.";
+    const receipt = event.admin_email_id ? "Your receipt was sent." : "Your receipt has no send confirmation.";
+    item.append(textElement("p", `${client} ${receipt}`, "review-history-copy"));
+  }
   if (event.feedback) item.append(textElement("p", event.feedback, "review-history-copy"));
   return item;
 }
@@ -49,7 +59,7 @@ export function createPostReviewHistory(root, supabase, { clientFacing = false }
     const query = clientFacing
       ? supabase.rpc("client_post_review_history", { target_post_id: postId, page_offset: offset, page_size: pageSize + 1 })
       : supabase.from("post_review_events")
-        .select("id,action,actor_name,actor_email,feedback,occurred_at,source")
+        .select("id,action,actor_name,actor_email,feedback,occurred_at,source,notification_recipient_name,notification_email_id,admin_email_id")
         .eq("post_id", postId)
         .in("action", Object.keys(actionLabels))
         .order("occurred_at", { ascending: false })

@@ -27,6 +27,15 @@ type Review = {
 };
 type Recipient = { id: string; name: string };
 
+class EmailRejected extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(`Resend returned ${status}`);
+    this.status = status;
+  }
+}
+
 function escapeHtml(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
@@ -77,7 +86,7 @@ async function sendEmail(to: string, key: string, email: Email) {
     },
     body: JSON.stringify({ from, to: [to], ...email }),
   });
-  if (!response.ok) throw new Error(`Resend returned ${response.status}`);
+  if (!response.ok) throw new EmailRejected(response.status);
   const result = await response.json();
   if (typeof result.id !== "string") throw new Error("Resend did not return an email ID");
   return result.id as string;
@@ -147,7 +156,19 @@ Deno.serve(async (req: Request) => {
 
     if (!resendKey || !from || !adminTo) throw new Error("Review email configuration unavailable");
     if (review.notification_recipient_email && !clientSent) {
-      const id = await sendEmail(review.notification_recipient_email, `review-request/client/${review.id}`, renderEmail(review, false));
+      if (/@resend\.dev\s*>?\s*$/i.test(from)) {
+        return json({ recorded, clientSent, receiptSent, clientIssue: "test_sender" });
+      }
+      let id;
+      try {
+        id = await sendEmail(review.notification_recipient_email, `review-request/client/${review.id}`, renderEmail(review, false));
+      } catch (error) {
+        if (error instanceof EmailRejected && [400, 401, 403, 422].includes(error.status)) {
+          console.error("Client review email rejected", error.status);
+          return json({ recorded, clientSent, receiptSent, clientIssue: "rejected" });
+        }
+        throw error;
+      }
       await markSent("notification_email_id", id);
       clientSent = true;
     }

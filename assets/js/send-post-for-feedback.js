@@ -15,7 +15,7 @@ export function createSendForFeedback(section, supabase, onRecorded) {
     recipientField.hidden = !notify.checked;
     select.disabled = Boolean(request) || loadingRecipients;
     button.disabled = Boolean(request?.sending) || (notify.checked && (!select.value || loadingRecipients));
-    button.textContent = request?.sending ? "Sending…" : request ? "Retry email" : "Send for feedback";
+    button.textContent = request?.sending ? "Sending…" : request?.retryLabel || "Send for feedback";
   }
 
   async function loadRecipients() {
@@ -53,6 +53,7 @@ export function createSendForFeedback(section, supabase, onRecorded) {
     pending.set(id, request);
     request.sending = true;
     request.message = "";
+    request.retryLabel = request.recipientId ? "Retry client email" : "Retry receipt";
     status.textContent = "";
     updateControls();
 
@@ -67,19 +68,25 @@ export function createSendForFeedback(section, supabase, onRecorded) {
       request.message = request.recipientId
         ? `Email sent to ${request.recipientName}. Your receipt was sent.`
         : "Logged in review history. Your receipt was sent.";
+    } else if (data?.clientIssue === "test_sender") {
+      pending.delete(id);
+      request.message = `Review history saved. Email to ${request.recipientName} was not sent. Resend is using a test sender. Your receipt was not sent.`;
+    } else if (data?.clientIssue === "rejected") {
+      request.message = `Review history saved. Resend rejected the email to ${request.recipientName}. Your receipt was not sent.`;
     } else if (data?.expired || error?.context?.status === 400) {
       pending.delete(id);
       request.message = data?.expired
         ? "This email retry has expired. Check the review history and your inbox before starting a new request."
         : "This saved post or reviewer is unavailable. Refresh and try again.";
     } else if (data?.recorded) {
+      if (data.clientSent || !request.recipientId) request.retryLabel = "Retry receipt";
       request.message = data.clientSent
-        ? `Email sent to ${request.recipientName}. Retry to send your receipt.`
+        ? `Email sent to ${request.recipientName}. Your receipt could not be confirmed.`
         : request.recipientId
-          ? "Logged in review history. Retry to finish sending the emails."
-          : "Logged in review history. Retry to send your receipt.";
+          ? `Review history saved. Email to ${request.recipientName} could not be confirmed. Your receipt was not sent.`
+          : "Review history saved. Your receipt could not be confirmed.";
     } else {
-      request.message = "Could not confirm the review request. Retry to check and finish sending.";
+      request.message = "The CMS could not confirm the review request or email status.";
     }
 
     if (postId === id) {

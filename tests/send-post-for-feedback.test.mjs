@@ -14,7 +14,10 @@ const requestId = "00000000-0000-0000-0000-000000000003";
 const recipientId = "00000000-0000-0000-0000-000000000004";
 const notification = { action: "send", postId, requestId, recipientId };
 
-function setup({ role = "admin", rejectReceiptOnce = false } = {}) {
+function setup({
+  role = "admin", rejectReceiptOnce = false, rejectClient = false,
+  from = "studio@example.test",
+} = {}) {
   let handle;
   let saved;
   const sent = [];
@@ -22,7 +25,7 @@ function setup({ role = "admin", rejectReceiptOnce = false } = {}) {
   const env = {
     SUPABASE_URL: base,
     SUPABASE_SERVICE_ROLE_KEY: "test-key",
-    FROM_EMAIL: "studio@example.test",
+    FROM_EMAIL: from,
     NOTIFY_TO_EMAIL: "admin@example.test",
     RESEND_API_KEY: "test-key",
   };
@@ -55,6 +58,9 @@ function setup({ role = "admin", rejectReceiptOnce = false } = {}) {
       }
       if (url === "https://api.resend.com/emails") {
         sent.push({ ...body, key: options.headers["Idempotency-Key"] });
+        if (rejectClient && body.to[0] === "reviewer@example.test") {
+          return new Response(null, { status: 403 });
+        }
         if (rejectReceiptOnce && body.to[0] === env.NOTIFY_TO_EMAIL) {
           rejectReceiptOnce = false;
           return new Response(null, { status: 502 });
@@ -118,4 +124,21 @@ test("client accounts cannot list reviewers, record requests or send mail", asyn
   assert.equal((await invoke(notification)).status, 403);
   assert.equal(writes.length, 0);
   assert.equal(sent.length, 0);
+});
+
+test("a test sender records the review request and flags the blocked client email", async () => {
+  const { invoke, sent, writes } = setup({ from: "Nickreative Socials <onboarding@resend.dev>" });
+  assert.deepEqual(await (await invoke(notification)).json(), {
+    recorded: true, clientSent: false, receiptSent: false, clientIssue: "test_sender",
+  });
+  assert.equal(writes.length, 1);
+  assert.equal(sent.length, 0);
+});
+
+test("an explicit provider rejection is distinct from an unconfirmed send", async () => {
+  const { invoke, sent } = setup({ rejectClient: true });
+  assert.deepEqual(await (await invoke(notification)).json(), {
+    recorded: true, clientSent: false, receiptSent: false, clientIssue: "rejected",
+  });
+  assert.deepEqual(sent.flatMap(email => email.to), ["reviewer@example.test"]);
 });
