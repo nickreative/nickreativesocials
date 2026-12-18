@@ -1,6 +1,6 @@
 const base = Deno.env.get("SUPABASE_URL");
 const adminTo = Deno.env.get("NOTIFY_TO_EMAIL");
-const from = Deno.env.get("FROM_EMAIL");
+const from = Deno.env.get("POST_FEEDBACK_FROM_EMAIL") || "Nickreative Socials <reviews@notify.nickreative.com>";
 const resendKey = Deno.env.get("RESEND_API_KEY");
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -84,7 +84,7 @@ async function sendEmail(to: string, key: string, email: Email) {
       "Content-Type": "application/json",
       "Idempotency-Key": key,
     },
-    body: JSON.stringify({ from, to: [to], ...email }),
+    body: JSON.stringify({ from, to: [to], reply_to: adminTo, ...email }),
   });
   if (!response.ok) throw new EmailRejected(response.status);
   const result = await response.json();

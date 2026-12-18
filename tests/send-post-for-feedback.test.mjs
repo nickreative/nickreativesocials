@@ -15,8 +15,7 @@ const recipientId = "00000000-0000-0000-0000-000000000004";
 const notification = { action: "send", postId, requestId, recipientId };
 
 function setup({
-  role = "admin", rejectReceiptOnce = false, rejectClient = false,
-  from = "studio@example.test",
+  role = "admin", rejectReceiptOnce = false, rejectClient = false, from,
 } = {}) {
   let handle;
   let saved;
@@ -25,7 +24,7 @@ function setup({
   const env = {
     SUPABASE_URL: base,
     SUPABASE_SERVICE_ROLE_KEY: "test-key",
-    FROM_EMAIL: from,
+    POST_FEEDBACK_FROM_EMAIL: from,
     NOTIFY_TO_EMAIL: "admin@example.test",
     RESEND_API_KEY: "test-key",
   };
@@ -89,6 +88,8 @@ test("emails the selected reviewer with an exact post link and sends the admin r
   assert.equal(writes[0].admin_id, admin);
   assert.equal(writes[0].recipient_id, recipientId);
   assert.deepEqual(sent[0].to, ["reviewer@example.test"]);
+  assert.equal(sent[0].from, "Nickreative Socials <reviews@notify.nickreative.com>");
+  assert.equal(sent[0].reply_to, "admin@example.test");
   assert.equal(sent[0].subject, "New post ready for feedback");
   assert.ok(sent[0].text.includes(`https://nickreative.com/login/?next=review&post=${postId}`));
   assert.match(sent[0].html, /Slot 3/);
