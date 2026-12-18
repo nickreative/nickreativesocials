@@ -322,7 +322,14 @@
 <main class="admin-workspace">
 <section class="panel queue-panel" aria-label="Content queue"><div class="panel-heading"><h2>Content queue</h2><span class="panel-meta">12 slots</span></div><div class="queue-controls"><label>Client<select id="clientSelect"><option value="livencommunities">Liven Communities</option><option value="suitecollection">Suite Collection</option><option value="pocky">Pocky</option><option value="vicalates">Vicalates</option><option value="belmogroup">Belmo Group</option></select></label><button id="addNewBtn" class="primary" type="button">Add post at the top</button><p class="help">Shifts the queue down one slot. If slot 12 is occupied, that post is removed.</p></div><div id="queueSummary" class="summary" aria-live="polite"></div><p id="workspaceMessage" class="notice" role="status"></p><div class="grid" id="grid"></div><p class="help legend">✓ Approved · ? Changes · NEW Awaiting review<br>Select a slot to edit. Drag slots to swap their order.</p></section>
 <section class="panel preview-panel" aria-label="Post preview"><div class="panel-heading"><h2>Preview</h2><span id="previewLabel" class="panel-meta">No post selected</span><button id="downloadPostBtn" class="download-post-button" type="button" hidden>Download post ↓</button></div><div id="adminVersions" class="preview-versions" hidden aria-label="Post versions"><button id="primaryVersionBtn" type="button" class="version-button" aria-pressed="true">Instagram</button><button id="facebookVersionBtn" type="button" class="version-button" aria-pressed="false">Facebook</button><p class="fb-version-note">Preview your current edits. Both versions share the caption and approval.</p></div><div id="emptyPreview">Select a post from the queue to preview its media and caption.</div><div class="preview" id="preview" hidden><div id="facebookPreview" hidden></div><div id="instagramPreview"><div id="carousel" class="carousel"></div><div class="carousel-controls"><button id="prevSlide" aria-label="Previous slide">←</button><span id="slideCount" class="panel-meta"></span><button id="nextSlide" aria-label="Next slide">→</button></div><p id="caption"></p></div><div id="linkedinPreview" hidden><div class="linkedin-card"><div class="linkedin-header"><div class="linkedin-avatar">N</div><div class="linkedin-meta"><strong id="linkedinBrand">Client Preview</strong><br><span>Preview only</span></div></div><div id="linkedinCaption" class="linkedin-caption"></div><div id="linkedinMedia" class="linkedin-media"></div></div></div></div></section>
-<section class="panel editor-panel" aria-label="Content editor"><div class="panel-heading"><h2>Post details</h2><span id="editorSlot" class="panel-meta">—</span></div><div id="emptyEditor">Select an existing post or an empty slot to start editing.</div><div id="editor" class="panel-body" hidden><div class="review-details"><span class="eyebrow">Client review</span><strong id="reviewStatus"></strong><p id="reviewFeedback"></p><details id="reviewHistory" class="review-history" hidden><summary>Review history</summary><p role="status"></p><ol tabindex="0" aria-label="Review history entries"></ol><button type="button" data-review-more hidden>Load older entries</button></details></div><label>Platform<select id="platformSelect"><option value="instagram">Instagram</option><option value="linkedin">LinkedIn</option></select></label><label>Format<select id="aspectSelect"><option value="5:4">Portrait · 4:5</option><option value="9:16">Reel · 9:16</option><option value="16:9">Landscape · 16:9</option></select></label><label>Caption<textarea id="captionInput" rows="6" placeholder="Write the post caption…"></textarea></label><label>Queue thumbnail<input type="file" id="thumbInput" accept="image/*"></label><section class="media-section"><h3 id="primaryMediaHeading">Instagram media</h3><label>Images and videos<input type="file" id="mediaInput" accept="image/*,video/*" multiple></label><p class="help">Selecting media replaces the existing carousel when you save.</p><div class="media-order-wrap" id="mediaOrderWrap" hidden><p class="media-order-help">Drag frames or use the arrows to reorder. Use × to remove a frame.</p><div class="media-order" id="mediaOrder"></div></div></section><section class="media-section"><h3>Facebook media</h3><label class="fb-reuse"><input type="checkbox" id="facebookReuse" checked>Reuse photos from the primary version</label><p class="help">Stills only by default. Upload separate stills when Facebook needs different artwork.</p><label class="fb-reuse"><input type="checkbox" id="facebookMirror">Mirror the primary carousel, including videos</label><p class="help">Uses the same media and order as Instagram or LinkedIn for this post.</p><div id="facebookCustom" hidden><label>Facebook stills<input type="file" id="facebookInput" accept="image/*" multiple></label><p class="help">Selecting files replaces the Facebook set when you save. Use the arrows to reorder, or × to remove a still.</p><div id="facebookOrder" class="fb-order"></div></div><p id="facebookMessage" class="notice" role="status"></p></section><div class="editor-actions"><button id="saveBtn" class="primary">Save post</button><button id="clearBtn">Clear content</button></div><p id="uploadProgress" class="notice" role="status" aria-live="polite"></p></div></section>
+<section class="panel editor-panel" aria-label="Content editor"><div class="panel-heading"><h2>Post details</h2><span id="editorSlot" class="panel-meta">—</span></div><div id="emptyEditor">Select an existing post or an empty slot to start editing.</div><div id="editor" class="panel-body" hidden><div class="review-details"><span class="eyebrow">Client review</span><strong id="reviewStatus"></strong><p id="reviewFeedback"></p><details id="reviewHistory" class="review-history" hidden><summary>Review history</summary><p role="status"></p><ol tabindex="0" aria-label="Review history entries"></ol><button type="button" data-review-more hidden>Load older entries</button></details>
+  <div id="sendForFeedback" class="send-for-feedback" hidden>
+    <label class="send-for-feedback-toggle"><input type="checkbox" data-notify> Email client</label>
+    <label hidden>Reviewer<select><option value="">Choose a reviewer</option></select></label>
+    <button type="button">Send for feedback</button>
+    <p class="notice" role="status"></p>
+  </div>
+</div><label>Platform<select id="platformSelect"><option value="instagram">Instagram</option><option value="linkedin">LinkedIn</option></select></label><label>Format<select id="aspectSelect"><option value="5:4">Portrait · 4:5</option><option value="9:16">Reel · 9:16</option><option value="16:9">Landscape · 16:9</option></select></label><label>Caption<textarea id="captionInput" rows="6" placeholder="Write the post caption…"></textarea></label><label>Queue thumbnail<input type="file" id="thumbInput" accept="image/*"></label><section class="media-section"><h3 id="primaryMediaHeading">Instagram media</h3><label>Images and videos<input type="file" id="mediaInput" accept="image/*,video/*" multiple></label><p class="help">Selecting media replaces the existing carousel when you save.</p><div class="media-order-wrap" id="mediaOrderWrap" hidden><p class="media-order-help">Drag frames or use the arrows to reorder. Use × to remove a frame.</p><div class="media-order" id="mediaOrder"></div></div></section><section class="media-section"><h3>Facebook media</h3><label class="fb-reuse"><input type="checkbox" id="facebookReuse" checked>Reuse photos from the primary version</label><p class="help">Stills only by default. Upload separate stills when Facebook needs different artwork.</p><label class="fb-reuse"><input type="checkbox" id="facebookMirror">Mirror the primary carousel, including videos</label><p class="help">Uses the same media and order as Instagram or LinkedIn for this post.</p><div id="facebookCustom" hidden><label>Facebook stills<input type="file" id="facebookInput" accept="image/*" multiple></label><p class="help">Selecting files replaces the Facebook set when you save. Use the arrows to reorder, or × to remove a still.</p><div id="facebookOrder" class="fb-order"></div></div><p id="facebookMessage" class="notice" role="status"></p></section><div class="editor-actions"><button id="saveBtn" class="primary">Save post</button><button id="clearBtn">Clear content</button></div><p id="uploadProgress" class="notice" role="status" aria-live="polite"></p></div></section>
 </main></div>
 <script type="module">
 import { createFacebookPreview, facebookMedia, isVideoUrl } from "/assets/js/facebook-preview.js";
@@ -331,6 +338,7 @@ import { createPostDownload } from "/assets/js/post-download.js";
 import { createPortalCalendar } from "/assets/js/calendar.js";
 import { createContentHighlights } from "/assets/js/highlights.js";
 import { createClientAnalytics } from "/assets/js/analytics.js";
+import { createSendForFeedback } from "/assets/js/send-post-for-feedback.js";
 import { createPostReviewHistory } from "/assets/js/post-review-history.js";
 
 /* ---------- AUTH ---------- */
@@ -357,6 +365,8 @@ const captionInput = document.getElementById("captionInput");
 const saveBtn = document.getElementById("saveBtn");
 const editor = document.getElementById("editor");
 const reviewHistory = createPostReviewHistory(document.getElementById("reviewHistory"), supabase);
+const sendForFeedbackSection = document.getElementById("sendForFeedback");
+const sendForFeedback = createSendForFeedback(sendForFeedbackSection, supabase, reviewHistory.refresh);
 const uploadProgress = document.getElementById("uploadProgress");
 
 const instagramPreview = document.getElementById("instagramPreview");
@@ -875,6 +885,7 @@ async function swapSlots(slotA, slotB) {
 /* ---------- GRID RENDER ---------- */
 async function render(client) {
   reviewHistory.select(null);
+  sendForFeedback.select(null);
   document.querySelectorAll("video").forEach(video => video.pause());
   clearFacebookItems();
   removedSavedFrames.clear();
@@ -947,6 +958,8 @@ async function render(client) {
       document.getElementById("reviewStatus").textContent = !post ? "Empty slot" : post.review_status === "approved" ? "Approved" : post.review_status === "changes_requested" ? "Changes requested" : "Awaiting review";
       document.getElementById("reviewFeedback").textContent = post?.review_feedback || "No client feedback.";
       reviewHistory.select(post?.id);
+      const hasSavedContent = post?.caption?.trim() || post?.thumbnail_url || post?.media_urls?.length || post?.facebook_media_urls?.length;
+      sendForFeedback.select(client === "livencommunities" && hasSavedContent ? post.id : null);
       thumbInput.value = "";
       uploadProgress.textContent = "";
       currentPost = {
@@ -1045,11 +1058,15 @@ saveBtn.onclick = async () => {
   if (!currentPost || saveBtn.disabled) return;
   if (!facebookMirror.checked && !facebookReuse.checked && !facebookItems.length) { facebookMessage.textContent = "Add Facebook stills or choose to reuse the primary photos."; return; }
   saveBtn.disabled = clearBtn.disabled = addNewBtn.disabled = clientSelect.disabled = true;
-  editor.querySelectorAll("input, select, textarea").forEach(el => el.disabled = true);
+  sendForFeedbackSection.inert = true;
+  editor.querySelectorAll("input, select, textarea").forEach(el => {
+    if (!sendForFeedbackSection.contains(el)) el.disabled = true;
+  });
   uploadProgress.textContent = "Saving…";
   document.querySelector(".admin-workspace").setAttribute("aria-busy", "true");
   const newUploadPaths = [];
   let postSaved = false;
+  let savedSlot;
   async function saveUpload(path, file) {
     const url = await uploadFile(path, file);
     newUploadPaths.push(path);
@@ -1198,13 +1215,22 @@ saveBtn.onclick = async () => {
   thumbInput.value = "";
   uploadProgress.textContent = "";
   await render(currentClient);
+  savedSlot = currentPost.slot;
   document.getElementById("workspaceMessage").textContent = "Post saved.";
   } catch (error) {
     if (!postSaved && newUploadPaths.length) {
       try { await supabase.storage.from("social-media").remove(newUploadPaths); } catch (cleanupError) { console.error("Upload cleanup failed", cleanupError); }
     }
     uploadProgress.textContent = `Save failed: ${error.message || "Please try again."}`; console.error(error); }
-  finally { document.querySelector(".admin-workspace").removeAttribute("aria-busy"); saveBtn.disabled = clearBtn.disabled = addNewBtn.disabled = clientSelect.disabled = false; editor.querySelectorAll("input, select, textarea").forEach(el => el.disabled = false); }
+  finally {
+    document.querySelector(".admin-workspace").removeAttribute("aria-busy");
+    saveBtn.disabled = clearBtn.disabled = addNewBtn.disabled = clientSelect.disabled = false;
+    sendForFeedbackSection.inert = false;
+    editor.querySelectorAll("input, select, textarea").forEach(el => {
+      if (!sendForFeedbackSection.contains(el)) el.disabled = false;
+    });
+  }
+  if (savedSlot != null) grid.querySelector(`[data-slot="${savedSlot}"]`)?.click();
 };
 
 /* ---------- CLEAR ---------- */

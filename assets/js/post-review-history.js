@@ -1,6 +1,7 @@
 const pageSize = 20;
 const actionLabels = {
   approved: "Approved",
+  sent_for_feedback: "Sent for feedback",
   changes_requested: "Changes requested",
 };
 const brisbaneTime = new Intl.DateTimeFormat("en-AU", {

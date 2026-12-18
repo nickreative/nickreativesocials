@@ -232,3 +232,9 @@ body { padding: 0; }
 
 #workspaceMessage:empty { display: none; }
 .admin-workspace .media-order-type { bottom: 32px; }
+
+.send-for-feedback { display: grid; gap: 8px; margin-top: 12px; }
+.send-for-feedback .send-for-feedback-toggle { display: flex; align-items: center; gap: 7px; }
+.send-for-feedback input[type="checkbox"] { width: auto; min-height: 0; margin: 0; }
+.send-for-feedback button { justify-self: start; }
+.send-for-feedback [role="status"]:empty { display: none; }
